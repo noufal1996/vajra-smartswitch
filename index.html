@@ -23,6 +23,10 @@ button,input,select{font-family:inherit;color:inherit}
 .bt{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bs{font-size:11.5px;color:var(--mut)}
 .pill-st{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:99px;background:var(--card);border:1px solid var(--bdr);font-size:11.5px;font-weight:600;cursor:pointer}
+.mode-sw{display:inline-flex;padding:3px;border-radius:99px;background:var(--bg2);border:1px solid var(--bdr);gap:2px}
+.mseg{border:none;background:transparent;color:var(--mut);padding:4px 9px;border-radius:99px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;transition:.15s}
+.mseg.act{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff}
+@media(max-width:460px){.bt{font-size:13.5px}.bs{font-size:10.5px}.mseg{padding:4px 7px;font-size:10.5px}.pill-st{padding:4px 8px;font-size:11px}}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--mut);flex-shrink:0}.dot.on{background:var(--grn);box-shadow:0 0 8px var(--grn)}.dot.warn{background:var(--warm)}.dot.err{background:var(--red)}
 .ibtn{width:36px;height:36px;border-radius:11px;border:1px solid var(--bdr);background:var(--card);display:grid;place-items:center;cursor:pointer;font-size:15px}
 .panel{background:var(--card);border:1px solid var(--bdr);border-radius:20px;padding:22px;margin:22px auto;max-width:460px}
@@ -108,7 +112,11 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
       <div class="logo">&#9889;</div>
       <div><div class="bt" id="bTitle">Vajra SmartSwitch</div><div class="bs" id="dTitle">Smart Home Automation</div></div>
     </div>
-    <div class="row">
+    <div class="row" style="gap:6px">
+      <div class="mode-sw" id="modeSw" title="Switch Cloud / Local Wi-Fi">
+        <button class="mseg act" id="mCloud" onclick="setMode('cloud')">&#9729; Cloud</button>
+        <button class="mseg" id="mLocal" onclick="setMode('local')">&#127968; Local</button>
+      </div>
       <button class="pill-st" onclick="showLogin(true)"><span class="dot" id="sDot"></span><span id="sTxt">Login</span></button>
       <button class="ibtn" id="mgrBtn" style="display:none" onclick="oDevices()" title="Manage Switchboards & Backup">&#9881;</button>
       <button class="ibtn" onclick="togTheme()" title="Theme">&#9788;</button>
@@ -283,6 +291,26 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
   </div>
 </div>
 
+<!-- Local Wi-Fi Offline Mode Modal -->
+<div class="modbg" id="lMod" onclick="if(event.target===this)cMod('lMod')">
+  <div class="mod">
+    <div class="mhead"><h3>&#127968; Local Wi-Fi Control</h3><button class="ibtn" onclick="cMod('lMod')">&times;</button></div>
+    <p class="pdesc" style="margin-bottom:12px">Control your switchboard directly over Home Wi-Fi with <b>zero internet</b>. Make sure your phone is connected to the same Home Wi-Fi router.</p>
+    <div class="fgrid">
+      <div class="fld">
+        <label>Switchboard Local IP / Address</label>
+        <input class="inp" id="locAddr" placeholder="e.g. 192.168.1.25 or smartswitch.local">
+      </div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn btn-p" style="flex:1;justify-content:center" onclick="goLocalAddr()">&#127968; Open Local Control</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn" style="flex:1;justify-content:center" onclick="goLocalUrl('http://smartswitch.local/')">Try smartswitch.local</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 <script>
 const DEFAULT_HOST='h721aba2.ala.asia-southeast1.emqxsl.com';
@@ -304,6 +332,37 @@ function lsDel(k){try{localStorage.removeItem(k);}catch(e){}}
 function metaKey(id){return 'ssp_meta_'+(id||activeId||'DEF');}
 function ordKey(id){return 'ssp_ord_'+(id||activeId||'DEF');}
 function syncKey(id){return 'ssp_synced_'+(id||activeId||'DEF');}
+function ipKey(id){return 'ssp_ip_'+(id||activeId||'DEF');}
+
+function setMode(m){
+  if(m==='cloud'){
+    document.getElementById('mCloud').classList.add('act');
+    document.getElementById('mLocal').classList.remove('act');
+    cMod('lMod');
+    if(window.VajraAndroid&&window.VajraAndroid.openCloud){window.VajraAndroid.openCloud();}
+    return;
+  }
+  const savedIp=lsGet(ipKey(activeId),'')||(rawS&&rawS.ip?rawS.ip:'')||lsGet('ssp_last_ip','');
+  if(window.VajraAndroid&&window.VajraAndroid.openLocal){
+    window.VajraAndroid.openLocal(savedIp||'','http://smartswitch.local/');
+    return;
+  }
+  document.getElementById('locAddr').value=savedIp||'smartswitch.local';
+  document.getElementById('lMod').classList.add('open');
+}
+
+function goLocalUrl(u){
+  cMod('lMod');
+  window.location.href=u;
+}
+
+function goLocalAddr(){
+  let a=(document.getElementById('locAddr').value||'').trim().replace(/^https?:\/\//i,'').replace(/\/.*$/,'');
+  if(!a)a='smartswitch.local';
+  if(activeId)lsSet(ipKey(activeId),a);
+  lsSet('ssp_last_ip',a);
+  goLocalUrl('http://'+a+'/');
+}
 
 function setPill(cls,txt){document.getElementById('sDot').className='dot '+cls;document.getElementById('sTxt').textContent=txt;}
 function showLogin(show){
@@ -514,6 +573,13 @@ function connectCloud(){
       try{
         rawMap[tid]=JSON.parse(txt);
         onlineMap[tid]=true;
+        if(rawMap[tid]&&rawMap[tid].ip){
+          lsSet(ipKey(tid),rawMap[tid].ip);
+          lsSet('ssp_last_ip',rawMap[tid].ip);
+          if(window.VajraAndroid&&window.VajraAndroid.saveLocalIp){
+            try{window.VajraAndroid.saveLocalIp(tid,rawMap[tid].ip);}catch(e){}
+          }
+        }
         if(tid===activeId){
           buildEffectiveState();
           updateStatusPill();
@@ -936,6 +1002,9 @@ function render(){
   }).join('');
 }
 
+if('serviceWorker' in navigator && location.protocol.startsWith('http')){
+  navigator.serviceWorker.register('./sw.js').catch(()=>{});
+}
 loadSaved();
 </script>
 </body>

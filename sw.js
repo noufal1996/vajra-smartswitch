@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vajra-smartswitch-v4';
+const CACHE_NAME = 'vajra-smartswitch-v5';
 const ASSETS = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', (e) => {
