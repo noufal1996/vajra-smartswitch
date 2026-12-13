@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#090d16">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<title>Vajra SmartSwitch — Smart Home</title>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<style>
+:root{--bg:#090d16;--bg2:#11192b;--card:#151f35;--on:linear-gradient(145deg,#172b4d,#10213a);--bdr:rgba(148,163,184,.16);--bdron:rgba(56,189,248,.55);--txt:#f1f5f9;--mut:#94a3b8;--acc:#38bdf8;--acc2:#6366f1;--warm:#f59e0b;--grn:#10b981;--red:#ef4444;--nav:rgba(11,17,30,.94)}
+[data-theme="light"]{--bg:#f1f5f9;--bg2:#e2e8f0;--card:#fff;--on:linear-gradient(145deg,#eff6ff,#e0f2fe);--bdr:rgba(15,23,42,.1);--bdron:rgba(2,132,199,.5);--txt:#0f172a;--mut:#475569;--acc:#0284c7;--acc2:#4f46e5;--warm:#d97706;--grn:#059669;--red:#dc2626;--nav:rgba(255,255,255,.95)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt);padding-bottom:44px;min-height:100vh}
+button,input,select{font-family:inherit;color:inherit}
+.wrap{max-width:1040px;margin:0 auto;padding:0 14px}
+.top{position:sticky;top:0;z-index:30;backdrop-filter:blur(12px);background:var(--nav);border-bottom:1px solid var(--bdr)}
+.top-in{height:60px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.logo{width:36px;height:36px;border-radius:11px;background:linear-gradient(135deg,var(--acc),var(--acc2));display:grid;place-items:center;color:#fff;font-weight:800;flex-shrink:0}
+.bt{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bs{font-size:11.5px;color:var(--mut)}
+.pill-st{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:99px;background:var(--card);border:1px solid var(--bdr);font-size:11.5px;font-weight:600;cursor:pointer}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mut);flex-shrink:0}.dot.on{background:var(--grn);box-shadow:0 0 8px var(--grn)}.dot.warn{background:var(--warm)}.dot.err{background:var(--red)}
+.ibtn{width:36px;height:36px;border-radius:11px;border:1px solid var(--bdr);background:var(--card);display:grid;place-items:center;cursor:pointer;font-size:15px}
+.panel{background:var(--card);border:1px solid var(--bdr);border-radius:20px;padding:22px;margin:22px auto;max-width:460px}
+.panel h2{font-size:18px;margin-bottom:6px}.pdesc{font-size:12.5px;color:var(--mut);margin-bottom:16px;line-height:1.45}
+.fgrid{display:grid;gap:12px}
+.fld label{display:block;font-size:12px;color:var(--mut);font-weight:600;margin-bottom:5px}
+.inp,.sel{width:100%;padding:11px 12px;border-radius:11px;border:1px solid var(--bdr);background:var(--bg2);font-size:14px;outline:none}
+.inp:focus,.sel:focus{border-color:var(--acc)}
+details{margin-top:8px}
+summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:4px 0}
+.dev-bar{display:flex;gap:8px;overflow-x:auto;padding:12px 0 2px;scrollbar-width:none;align-items:center}.dev-bar::-webkit-scrollbar{display:none}
+.dev-tab{flex:0 0 auto;display:inline-flex;align-items:center;gap:7px;padding:8px 13px;border-radius:13px;background:var(--card);border:1px solid var(--bdr);font-size:12.5px;font-weight:700;cursor:pointer;color:var(--mut);transition:.15s}
+.dev-tab.act{background:linear-gradient(135deg,rgba(56,189,248,.18),rgba(99,102,241,.22));border-color:var(--acc);color:var(--txt)}
+.dev-tab .cnt{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:99px;background:var(--bg2);color:var(--mut)}
+.dev-tab.act .cnt{background:rgba(56,189,248,.22);color:var(--acc)}
+.dev-add{flex:0 0 auto;display:inline-flex;align-items:center;gap:5px;padding:8px 12px;border-radius:13px;background:transparent;border:1px dashed var(--bdr);font-size:12px;font-weight:700;color:var(--acc);cursor:pointer}
+.dev-add:hover{border-color:var(--acc);background:rgba(56,189,248,.08)}
+.rec-bar{display:none;margin:12px 0 0;padding:12px 14px;border-radius:16px;background:rgba(245,158,11,.13);border:1px solid rgba(245,158,11,.45);align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.rec-bar.show{display:flex}
+.hero{margin:12px 0;padding:16px;border-radius:20px;background:var(--card);border:1px solid var(--bdr);display:grid;gap:12px}
+.hero-top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+.hnum{font-size:28px;font-weight:800;color:var(--acc)}
+.bar{height:6px;border-radius:99px;background:var(--bg2);overflow:hidden}
+.bar-f{height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2));transition:width .3s}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{padding:9px 14px;border-radius:11px;border:1px solid var(--bdr);background:var(--bg2);font-size:12.5px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.38;cursor:not-allowed;transform:none}
+.btn-p{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;border:none;padding:10px 16px;font-size:13.5px}
+.btn-r{background:rgba(239,68,68,.14);color:var(--red);border-color:rgba(239,68,68,.35)}
+.btn-g{background:rgba(16,185,129,.14);color:var(--grn);border-color:rgba(16,185,129,.35)}
+.btn-w{background:rgba(245,158,11,.15);color:var(--warm);border-color:rgba(245,158,11,.4)}
+.arr-bar{display:none;margin:10px 0;padding:12px 14px;border-radius:16px;background:rgba(56,189,248,.11);border:1px solid rgba(56,189,248,.4);align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.arr-bar.show{display:flex}
+.scroll{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none;margin:10px 0}.scroll::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;padding:8px 14px;border-radius:99px;background:var(--card);border:1px solid var(--bdr);font-size:12.5px;font-weight:600;color:var(--mut);cursor:pointer}
+.chip.act{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;border-color:transparent}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;margin-top:8px}
+@media(min-width:640px){.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}}
+@media(min-width:940px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.card{padding:14px;border-radius:18px;background:var(--card);border:1px solid var(--bdr);cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;min-height:142px;user-select:none;transition:.15s;position:relative}
+.card:active{transform:scale(.97)}
+.card.on{background:var(--on);border-color:var(--bdron);box-shadow:0 0 22px rgba(56,189,248,.18)}
+.card.arr{border:1.5px dashed var(--acc);cursor:grab}
+.card.arr:active{transform:none;cursor:grabbing}
+.card.drag-over{border-color:var(--warm);box-shadow:0 0 0 2px rgba(245,158,11,.35);transform:scale(1.02)}
+.ctop{display:flex;justify-content:space-between;align-items:flex-start;gap:4px}
+.ico{width:40px;height:40px;border-radius:12px;background:var(--bg2);display:grid;place-items:center;color:var(--mut);font-size:19px;flex-shrink:0}
+.card.on .ico{background:rgba(56,189,248,.2);color:var(--acc)}
+.card.on[data-ic="bulb"] .ico,.card.on[data-ic="lamp"] .ico{background:rgba(245,158,11,.2);color:var(--warm)}
+.tools{display:flex;gap:2px;align-items:center}
+.mbtn{width:30px;height:30px;border-radius:9px;border:none;background:transparent;color:var(--mut);cursor:pointer;font-size:14px;display:grid;place-items:center}
+.mbtn:hover{background:var(--bg2);color:var(--txt)}
+.pos-b{display:inline-flex;align-items:center;justify-content:center;padding:3px 9px;border-radius:99px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;font-size:11px;font-weight:800}
+.cname{font-weight:700;font-size:14px;margin-top:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.csub{font-size:11px;color:var(--mut);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ttag{display:inline-block;margin-top:4px;font-size:10.5px;font-weight:700;color:var(--warm);background:rgba(245,158,11,.15);padding:2px 7px;border-radius:99px}
+.cfoot{display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:6px}
+.ch{font-size:10.5px;color:var(--mut);font-weight:600}
+.sw{width:40px;height:22px;border-radius:99px;background:var(--bg2);border:1px solid var(--bdr);position:relative;transition:.2s;flex-shrink:0}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--mut);transition:.2s}
+.card.on .sw{background:var(--acc);border-color:var(--acc)}.card.on .sw::after{transform:translateX(18px);background:#fff}
+.mv-row{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%}
+.mv-btn{flex:1;padding:7px 0;border-radius:10px;border:1px solid var(--bdr);background:var(--bg2);font-size:13px;font-weight:700;cursor:pointer;display:grid;place-items:center}
+.mv-btn:active{background:rgba(56,189,248,.2)}
+.mv-btn:disabled{opacity:.3;cursor:not-allowed}
+.wait-box{padding:36px 20px;text-align:center;border-radius:18px;background:var(--card);border:1px solid var(--bdr);margin-top:12px}
+.list{display:grid;gap:8px;margin-top:8px}
+.ditem{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 13px;border-radius:13px;background:var(--bg2);border:1px solid var(--bdr)}
+.modbg{position:fixed;inset:0;z-index:50;background:rgba(2,6,23,.72);display:none;align-items:center;justify-content:center;padding:14px}
+.modbg.open{display:flex}
+.mod{width:100%;max-width:440px;max-height:90vh;overflow-y:auto;background:var(--card);border:1px solid var(--bdr);border-radius:20px;padding:18px}
+.mhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.sep{height:1px;background:var(--bdr);margin:14px 0}
+.toast{position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:80;background:#0f172a;color:#fff;border:1px solid var(--acc);padding:9px 16px;border-radius:99px;font-size:12.5px;font-weight:600;opacity:0;pointer-events:none;transition:.2s;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-in">
+    <div class="brand">
+      <div class="logo">&#9889;</div>
+      <div><div class="bt" id="bTitle">Vajra SmartSwitch</div><div class="bs" id="dTitle">Smart Home Automation</div></div>
+    </div>
+    <div class="row">
+      <button class="pill-st" onclick="showLogin(true)"><span class="dot" id="sDot"></span><span id="sTxt">Login</span></button>
+      <button class="ibtn" id="mgrBtn" style="display:none" onclick="oDevices()" title="Manage Switchboards & Backup">&#9881;</button>
+      <button class="ibtn" onclick="togTheme()" title="Theme">&#9788;</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- Clean Commercial Customer Login -->
+  <section class="panel" id="loginView">
+    <h2>Sign In to Your Home</h2>
+    <p class="pdesc">Enter the Username, Password, and Device ID provided on your switchboard card to control your home from anywhere.</p>
+    <div class="fgrid">
+      <div class="fld"><label>Username</label><input class="inp" id="cUser" placeholder="Enter username" autocomplete="username"></div>
+      <div class="fld"><label>Password</label><input class="inp" type="password" id="cPass" placeholder="Enter password" autocomplete="current-password"></div>
+      <div class="fld"><label>Primary Device ID</label><input class="inp" id="cDevId" placeholder="Enter your Device ID" style="text-transform:uppercase"></div>
+    </div>
+    <details>
+      <summary>Advanced Server Settings</summary>
+      <div class="fgrid" style="margin-top:8px">
+        <div class="fld"><label>Server Host</label><input class="inp" id="cHost" value="h721aba2.ala.asia-southeast1.emqxsl.com"></div>
+        <div class="fld"><label>Port</label><input class="inp" type="number" id="cPort" value="8084"></div>
+      </div>
+    </details>
+    <div class="row" style="margin-top:16px">
+      <button class="btn btn-p" style="flex:1;justify-content:center" onclick="connectCloud()">Connect</button>
+    </div>
+  </section>
+
+  <!-- Live Switches Dashboard -->
+  <section id="dashView" style="display:none">
+    <!-- Multi-Switchboard Selector Strip -->
+    <div class="dev-bar" id="devBar"></div>
+
+    <!-- One-Click Saved Names/Order Recovery Banner -->
+    <div class="rec-bar" id="recBar">
+      <div>
+        <div style="font-weight:700;font-size:13.5px;color:var(--warm)">&#9889; Saved Switch Names &amp; Order Found!</div>
+        <div class="bs">Your previous names &amp; switch order are saved on this phone. Tap to restore them permanently to your switchboard.</div>
+      </div>
+      <div class="row">
+        <button class="btn btn-p" id="recSyncBtn" onclick="restoreLocalToDevice()">Restore &amp; Sync to Device</button>
+        <button class="btn" onclick="dismissRestore()">Dismiss</button>
+      </div>
+    </div>
+
+    <div id="waitBox" class="wait-box" style="display:none">
+      <div style="font-size:24px;margin-bottom:8px">&#128225;</div>
+      <div style="font-weight:700;margin-bottom:4px" id="waitTitle">Waiting for Switchboard...</div>
+      <div class="bs" id="waitSub">Make sure this switchboard is powered ON and connected to Wi-Fi.</div>
+      <div class="row" style="justify-content:center;margin-top:14px">
+        <button class="btn" onclick="sendCmd('SYNC')">Retry Sync</button>
+        <button class="btn" onclick="oDevices()">Manage Boards</button>
+      </div>
+    </div>
+
+    <div id="boardContent" style="display:none">
+      <div class="hero">
+        <div class="hero-top">
+          <div><span class="hnum" id="aCnt">0</span> <span style="font-size:13px;color:var(--mut)">of <b id="tCnt">16</b> switches ON</span></div>
+          <div class="bs" id="metaInfo">Connected</div>
+        </div>
+        <div class="bar"><div class="bar-f" id="aBar" style="width:0%"></div></div>
+        <div class="row" style="justify-content:space-between">
+          <div class="row">
+            <button class="btn btn-r" onclick="cmdAll(0)">All OFF</button>
+            <button class="btn btn-g" onclick="cmdAll(1)">All ON</button>
+            <button class="btn" id="rmOffBtn" style="display:none" onclick="cmdRoomOff()">Room OFF</button>
+            <button class="btn btn-w" id="arrBtn" onclick="toggleArrange()">&#8645; Arrange</button>
+          </div>
+          <div class="row">
+            <button class="btn" onclick="sendCmd('SCN|1')">&#9728; Morning</button>
+            <button class="btn" onclick="sendCmd('SCN|2')">&#127916; Movie</button>
+            <button class="btn" onclick="sendCmd('SCN|3')">&#127769; Night</button>
+            <button class="btn" onclick="sendCmd('SCN|4')">&#128737; Away</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="arr-bar" id="arrBar">
+        <div>
+          <div style="font-weight:700;font-size:13.5px;color:var(--acc)">&#8645; Arrange Switches</div>
+          <div class="bs">Tap <b>&#9664; / &#9654;</b> or drag cards to set 1st, 2nd, 3rd switch order.</div>
+        </div>
+        <div class="row">
+          <button class="btn btn-r" onclick="resetOrder()">Reset Order</button>
+          <button class="btn" onclick="cancelArrange()">Cancel</button>
+          <button class="btn btn-p" onclick="saveArrange()">&#10003; Save Order</button>
+        </div>
+      </div>
+
+      <div class="scroll" id="roomTabs"></div>
+      <div class="grid" id="grid"></div>
+    </div>
+  </section>
+</main>
+
+<!-- Timer Modal -->
+<div class="modbg" id="tMod" onclick="if(event.target===this)cMod('tMod')">
+  <div class="mod">
+    <div class="mhead"><h3 id="tTitle">Auto-OFF Timer</h3><button class="ibtn" onclick="cMod('tMod')">&times;</button></div>
+    <div class="row" style="margin-bottom:10px">
+      <button class="btn" onclick="setTmr(5)">5m</button><button class="btn" onclick="setTmr(15)">15m</button>
+      <button class="btn" onclick="setTmr(30)">30m</button><button class="btn" onclick="setTmr(60)">1h</button>
+      <button class="btn" onclick="setTmr(120)">2h</button><button class="btn btn-r" onclick="setTmr(0)">Cancel</button>
+    </div>
+    <div class="row"><input class="inp" type="number" id="tCust" placeholder="Custom minutes" style="flex:1"><button class="btn btn-p" onclick="setTmr(parseInt(document.getElementById('tCust').value)||0)">Start</button></div>
+  </div>
+</div>
+
+<!-- Edit Switch Modal -->
+<div class="modbg" id="eMod" onclick="if(event.target===this)cMod('eMod')">
+  <div class="mod">
+    <div class="mhead"><h3 id="eTitle">Edit Switch</h3><button class="ibtn" onclick="cMod('eMod')">&times;</button></div>
+    <div class="fgrid">
+      <div class="fld"><label>Switch Name</label><input class="inp" id="eName" maxlength="32" placeholder="e.g. Hall Light"></div>
+      <div class="fld">
+        <label>Room</label>
+        <input class="inp" id="eRoom" list="roomDL" maxlength="24" placeholder="e.g. Living Room">
+        <datalist id="roomDL"></datalist>
+      </div>
+      <div class="fld"><label>Icon</label>
+        <select class="sel" id="eIcon">
+          <option value="bulb">&#128161; Light / Bulb</option>
+          <option value="fan">&#127744; Fan / Exhaust</option>
+          <option value="ac">&#10052; Air Conditioner</option>
+          <option value="tv">&#128250; TV / Media</option>
+          <option value="lamp">&#128294; Night Lamp</option>
+          <option value="strip">&#10024; LED Strip</option>
+          <option value="plug">&#128268; Socket / Purifier</option>
+          <option value="heater">&#128293; Water Heater</option>
+          <option value="motor">&#128167; Water Motor</option>
+        </select>
+      </div>
+      <div class="fld"><label>Display Position</label><select class="sel" id="ePos"></select></div>
+      <label class="row" style="font-size:13px;font-weight:600;cursor:pointer"><input type="checkbox" id="eLock" style="width:18px;height:18px"> Child Lock (Prevent accidental tap)</label>
+    </div>
+    <div class="row" style="justify-content:space-between;margin-top:16px">
+      <button class="btn btn-r" onclick="resetSingleMeta()" title="Restore default name">Reset</button>
+      <div class="row">
+        <button class="btn" onclick="cMod('eMod')">Cancel</button>
+        <button class="btn btn-p" onclick="saveEdit()">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Manage Switchboards & Backup Modal -->
+<div class="modbg" id="dMod" onclick="if(event.target===this)cMod('dMod')">
+  <div class="mod">
+    <div class="mhead"><h3>My Switchboards</h3><button class="ibtn" onclick="cMod('dMod')">&times;</button></div>
+    <p class="pdesc" style="margin-bottom:10px">Add multiple switchboards under the same account (e.g. Ground Floor, First Floor, Outdoor) and switch between them instantly.</p>
+    <div class="list" id="devList"></div>
+    <div class="sep"></div>
+    <h4 style="font-size:13.5px;margin-bottom:8px">+ Add New Switchboard</h4>
+    <div class="fgrid">
+      <div class="fld"><label>Device ID</label><input class="inp" id="nDevId" placeholder="4-character Device ID" style="text-transform:uppercase"></div>
+      <div class="fld"><label>Board Name (Optional)</label><input class="inp" id="nDevLbl" placeholder="e.g. First Floor / Hall Board"></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn btn-p" style="flex:1;justify-content:center" onclick="addDevice()">+ Add Switchboard</button>
+    </div>
+    <div class="sep"></div>
+    <h4 style="font-size:13.5px;margin-bottom:4px">Backup &amp; Restore Names / Order</h4>
+    <p class="bs" style="margin-bottom:10px">Save switch names &amp; order for the current board so you can restore them anytime after a reset or firmware update.</p>
+    <div class="row">
+      <button class="btn" onclick="exportBackup()">&#11015; Export Backup</button>
+      <button class="btn" onclick="document.getElementById('impFile').click()">&#11014; Import Backup</button>
+      <button class="btn btn-w" id="manRestBtn" onclick="cMod('dMod');restoreLocalToDevice()">Restore Phone Copy</button>
+      <input type="file" id="impFile" accept=".json" style="display:none" onchange="importBackup(this)">
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script>
+const DEFAULT_HOST='h721aba2.ala.asia-southeast1.emqxsl.com';
+const DEFAULT_PORT=8084;
+const ICO={bulb:'&#128161;',fan:'&#127744;',ac:'&#10052;',tv:'&#128250;',lamp:'&#128294;',strip:'&#10024;',plug:'&#128268;',heater:'&#128293;',motor:'&#128167;'};
+let client=null,rawMap={},onlineMap={},devices=[],activeId='',rawS=null,S=null;
+let curRoom='All',tmrId=0,edId=0,arrangeMode=false,draftOrd=[],dragSrcIdx=-1;
+let lpTimer=null,lpFired=false,lpX=0,lpY=0,dismissedRestore={},restoring=false;
+
+function toast(m){const e=document.getElementById('toast');e.textContent=m;e.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>e.classList.remove('show'),2700);}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function fmtT(s){if(!s||s<=0)return'';const m=Math.floor(s/60),r=s%60;return String(m).padStart(2,'0')+':'+String(r).padStart(2,'0');}
+function togTheme(){const n=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',n);try{localStorage.setItem('ssp_ct',n);}catch(e){}}
+try{document.documentElement.setAttribute('data-theme',localStorage.getItem('ssp_ct')||'dark');}catch(e){}
+
+function lsGet(k,fb){try{const v=localStorage.getItem(k);return v?JSON.parse(v):fb;}catch(e){return fb;}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+function lsDel(k){try{localStorage.removeItem(k);}catch(e){}}
+function metaKey(id){return 'ssp_meta_'+(id||activeId||'DEF');}
+function ordKey(id){return 'ssp_ord_'+(id||activeId||'DEF');}
+function syncKey(id){return 'ssp_synced_'+(id||activeId||'DEF');}
+
+function setPill(cls,txt){document.getElementById('sDot').className='dot '+cls;document.getElementById('sTxt').textContent=txt;}
+function showLogin(show){
+  document.getElementById('loginView').style.display=show?'block':'none';
+  document.getElementById('dashView').style.display=show?'none':'block';
+  document.getElementById('mgrBtn').style.display=show?'none':'grid';
+}
+
+function getRelay(id){return S?S.relays.find(x=>x.id===id):null;}
+function getDeviceObj(id){return devices.find(d=>d.id===(id||activeId));}
+function getBoardLabel(d){
+  if(!d)return 'Switchboard';
+  if(d.label)return d.label;
+  const rs=rawMap[d.id];
+  if(rs&&rs.dev)return rs.dev;
+  return 'Board '+d.id;
+}
+
+function saveCreds(){
+  const host=(document.getElementById('cHost').value.trim()||DEFAULT_HOST).replace(/^wss?:\/\//,'').replace(/^https?:\/\//,'').replace(/\/.*$/,'');
+  const port=parseInt(document.getElementById('cPort').value)||DEFAULT_PORT;
+  const user=document.getElementById('cUser').value.trim();
+  const pass=document.getElementById('cPass').value;
+  lsSet('ssp_cloud',{host,port,user,pass,devId:activeId,activeId,devices});
+}
+
+function normalizeOrder(arr,count){
+  const seen=new Set(),out=[];
+  if(Array.isArray(arr)){
+    for(const v of arr){const n=parseInt(v);if(Number.isInteger(n)&&n>=0&&n<count&&!seen.has(n)){seen.add(n);out.push(n);}}
+  }
+  for(let i=0;i<count;i++)if(!seen.has(i))out.push(i);
+  return out;
+}
+
+function getActiveOrder(){
+  if(!rawS||!rawS.relays)return [];
+  const cnt=rawS.relays.length;
+  if(arrangeMode&&draftOrd.length===cnt)return draftOrd;
+  const fwHasOrd=Array.isArray(rawS.ord)&&rawS.ord.length===cnt;
+  const savedOrd=lsGet(ordKey(),null);
+  if(fwHasOrd)return normalizeOrder(rawS.ord,cnt);
+  if(savedOrd)return normalizeOrder(savedOrd,cnt);
+  return normalizeOrder([],cnt);
+}
+
+function buildEffectiveState(){
+  rawS=rawMap[activeId]||null;
+  if(!rawS||!rawS.relays){S=null;return;}
+  const fwSync=Array.isArray(rawS.ord)&&rawS.ord.length===rawS.relays.length;
+  const localMeta=fwSync?{}:lsGet(metaKey(),{});
+  const relays=rawS.relays.map(r=>{
+    const m=localMeta[String(r.id)];
+    if(!m)return {...r};
+    return {...r,nm:m.nm||r.nm,rm:m.rm||r.rm,ic:m.ic||r.ic,lk:m.lk!==undefined?!!m.lk:r.lk};
+  });
+  S={...rawS,relays};
+}
+
+function hasSavedDiff(id){
+  const raw=rawMap[id];
+  if(!raw||!raw.relays||!Array.isArray(raw.ord))return false;
+  const savedMeta=lsGet(metaKey(id),null);
+  const savedOrd=lsGet(ordKey(id),null);
+  let diff=false;
+  if(savedMeta&&typeof savedMeta==='object'){
+    for(const k of Object.keys(savedMeta)){
+      const r=raw.relays.find(x=>String(x.id)===k);
+      const m=savedMeta[k];
+      if(r&&m&&(m.nm!==r.nm||m.rm!==r.rm||m.ic!==r.ic||Boolean(m.lk)!==Boolean(r.lk))){diff=true;break;}
+    }
+  }
+  if(!diff&&Array.isArray(savedOrd)&&savedOrd.length===raw.relays.length){
+    const normA=normalizeOrder(savedOrd,raw.relays.length).join(',');
+    const normB=normalizeOrder(raw.ord,raw.relays.length).join(',');
+    if(normA!==normB)diff=true;
+  }
+  return diff;
+}
+
+function shouldShowRestoreBanner(id){
+  if(!id||dismissedRestore[id]||restoring)return false;
+  if(!hasSavedDiff(id))return false;
+  const raw=rawMap[id];
+  const wasSynced=!!lsGet(syncKey(id),false);
+  if(!wasSynced)return true;
+  // Also auto-offer recovery if board reverted to factory default names
+  if(raw&&raw.relays&&raw.relays.length>=2&&raw.relays[0].nm==='Main Light'&&raw.relays[1].nm==='Ceiling Fan')return true;
+  return false;
+}
+
+function dismissRestore(){
+  dismissedRestore[activeId]=true;
+  render();
+}
+
+function restoreLocalToDevice(){
+  const id=activeId;
+  const raw=rawMap[id];
+  if(!raw||!client||!client.connected){toast('Device not connected');return;}
+  const savedMeta=lsGet(metaKey(id),{});
+  const savedOrd=lsGet(ordKey(id),null);
+  const cmds=[];
+  if(savedMeta&&typeof savedMeta==='object'){
+    for(const k of Object.keys(savedMeta)){
+      const rid=parseInt(k);
+      const m=savedMeta[k];
+      if(Number.isInteger(rid)&&rid>=0&&rid<raw.relays.length&&m){
+        const nm=(m.nm||('Switch '+(rid+1))).replace(/\|/g,' ');
+        const rm=(m.rm||'General').replace(/\|/g,' ');
+        const ic=m.ic||'bulb';
+        const lk=m.lk?1:0;
+        cmds.push(`EDIT|${rid}|${nm}|${rm}|${ic}|${lk}`);
+      }
+    }
+  }
+  if(Array.isArray(savedOrd)&&savedOrd.length>0){
+    const norm=normalizeOrder(savedOrd,raw.relays.length);
+    cmds.push('ORD|'+norm.join(','));
+  }
+  if(cmds.length===0){toast('No saved names or order found on this phone');return;}
+
+  restoring=true;
+  const btn=document.getElementById('recSyncBtn');
+  if(btn){btn.disabled=true;btn.textContent='Restoring...';}
+  cmds.forEach((cmd,idx)=>{
+    setTimeout(()=>{
+      sendCmd(cmd,id);
+      if(idx===cmds.length-1){
+        setTimeout(()=>{
+          sendCmd('SYNC',id);
+          lsSet(syncKey(id),true);
+          dismissedRestore[id]=true;
+          restoring=false;
+          if(btn){btn.disabled=false;btn.textContent='Restore & Sync to Device';}
+          toast('Restored '+cmds.length+' changes permanently to device!');
+          render();
+        },260);
+      }
+    },idx*130);
+  });
+}
+
+function loadSaved(){
+  try{
+    const c=lsGet('ssp_cloud',null);
+    if(c){
+      document.getElementById('cHost').value=c.host||DEFAULT_HOST;
+      document.getElementById('cPort').value=c.port||DEFAULT_PORT;
+      document.getElementById('cUser').value=c.user||'';
+      document.getElementById('cPass').value=c.pass||'';
+      if(Array.isArray(c.devices)&&c.devices.length){
+        devices=c.devices.map(d=>({id:String(d.id||'').trim().toUpperCase(),label:d.label||''})).filter(d=>d.id);
+      }else if(c.devId){
+        devices=[{id:String(c.devId).trim().toUpperCase(),label:''}];
+      }
+      activeId=(c.activeId||c.devId||(devices[0]?devices[0].id:'')).toUpperCase();
+      if(activeId&&!devices.some(d=>d.id===activeId))devices.unshift({id:activeId,label:''});
+      document.getElementById('cDevId').value=activeId;
+      if(c.user && activeId) connectCloud();
+    }
+  }catch(e){}
+}
+
+function subscribeDevice(id){
+  if(!client||!client.connected||!id)return;
+  client.subscribe(`ssp/${id}/state`);
+  client.subscribe(`ssp/${id}/online`);
+  client.publish(`ssp/${id}/cmd`,'SYNC');
+}
+
+function connectCloud(){
+  const host=(document.getElementById('cHost').value.trim()||DEFAULT_HOST).replace(/^wss?:\/\//,'').replace(/^https?:\/\//,'').replace(/\/.*$/,'');
+  const port=parseInt(document.getElementById('cPort').value)||DEFAULT_PORT;
+  const user=document.getElementById('cUser').value.trim();
+  const pass=document.getElementById('cPass').value;
+  const enteredId=document.getElementById('cDevId').value.trim().toUpperCase();
+  if(!user||!enteredId){toast('Please enter Username & Device ID');return;}
+
+  if(!devices.some(d=>d.id===enteredId))devices.unshift({id:enteredId,label:''});
+  activeId=enteredId;
+  saveCreds();
+  if(client){try{client.end(true);}catch(e){}}
+
+  setPill('warn','Connecting...');
+  const url=`wss://${host}:${port}/mqtt`;
+  client=mqtt.connect(url,{username:user,password:pass,clean:true,reconnectPeriod:3000,connectTimeout:10000});
+
+  client.on('connect',()=>{
+    setPill('warn','Syncing...');
+    devices.forEach(d=>subscribeDevice(d.id));
+    showLogin(false);
+    render();
+    toast('Connected!');
+  });
+
+  client.on('message',(topic,msg)=>{
+    const parts=topic.split('/');
+    if(parts.length!==3||parts[0]!=='ssp')return;
+    const tid=parts[1].toUpperCase();
+    const kind=parts[2];
+    const txt=msg.toString();
+    if(kind==='online'){
+      onlineMap[tid]=(txt==='1');
+      if(tid===activeId)updateStatusPill();
+      renderDevBar();
+    }else if(kind==='state'){
+      try{
+        rawMap[tid]=JSON.parse(txt);
+        onlineMap[tid]=true;
+        if(tid===activeId){
+          buildEffectiveState();
+          updateStatusPill();
+        }
+        render();
+      }catch(e){}
+    }
+  });
+
+  client.on('error',()=>{setPill('err','Login Failed');toast('Invalid Username, Password, or Connection');});
+  client.on('offline',()=>{setPill('err','Reconnecting');});
+}
+
+function updateStatusPill(){
+  if(!client||!client.connected){setPill('err','Reconnecting');return;}
+  if(onlineMap[activeId])setPill('on','Online');
+  else if(onlineMap[activeId]===false)setPill('err','Board Offline');
+  else setPill('warn','Waiting...');
+}
+
+function switchBoard(id){
+  if(!id||id===activeId)return;
+  if(arrangeMode){arrangeMode=false;draftOrd=[];}
+  activeId=id;
+  curRoom='All';
+  document.getElementById('cDevId').value=activeId;
+  saveCreds();
+  buildEffectiveState();
+  updateStatusPill();
+  if(!rawMap[activeId])sendCmd('SYNC',activeId);
+  render();
+}
+
+function oDevices(){
+  renderDevList();
+  document.getElementById('manRestBtn').style.display=(activeId&&(lsGet(metaKey(activeId),null)||lsGet(ordKey(activeId),null)))?'inline-flex':'none';
+  document.getElementById('dMod').classList.add('open');
+}
+
+function renderDevList(){
+  document.getElementById('devList').innerHTML=devices.map(d=>{
+    const onl=onlineMap[d.id];
+    const isAct=d.id===activeId;
+    return `<div class="ditem">
+      <div style="min-width:0;cursor:pointer;flex:1" onclick="switchBoard('${esc(d.id)}');cMod('dMod')">
+        <div class="row" style="gap:6px"><span class="dot ${onl?'on':(onl===false?'err':'warn')}"></span><b>${esc(getBoardLabel(d))}</b>${isAct?'<span class="pos-b" style="font-size:10px;padding:1px 7px">Active</span>':''}</div>
+        <div class="bs">Device ID: <b>${esc(d.id)}</b></div>
+      </div>
+      <div class="row">
+        <button class="btn" style="padding:6px 9px" onclick="renameBoard('${esc(d.id)}')" title="Rename Board">&#9998;</button>
+        ${devices.length>1?`<button class="btn btn-r" style="padding:6px 9px" onclick="removeBoard('${esc(d.id)}')" title="Remove">&times;</button>`:''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function addDevice(){
+  const nid=document.getElementById('nDevId').value.trim().toUpperCase();
+  const nlbl=document.getElementById('nDevLbl').value.trim();
+  if(!nid){toast('Enter Device ID');return;}
+  if(devices.some(d=>d.id===nid)){toast('This switchboard is already added');switchBoard(nid);cMod('dMod');return;}
+  devices.push({id:nid,label:nlbl});
+  document.getElementById('nDevId').value='';
+  document.getElementById('nDevLbl').value='';
+  saveCreds();
+  subscribeDevice(nid);
+  switchBoard(nid);
+  renderDevList();
+  cMod('dMod');
+  toast('Switchboard '+nid+' added!');
+}
+
+function renameBoard(id){
+  const d=getDeviceObj(id);
+  if(!d)return;
+  const nl=prompt('Board Label (e.g. Ground Floor, First Floor):',d.label||getBoardLabel(d));
+  if(nl===null)return;
+  d.label=nl.trim();
+  saveCreds();
+  renderDevList();
+  render();
+}
+
+function removeBoard(id){
+  if(devices.length<=1){toast('Keep at least 1 switchboard');return;}
+  if(!confirm('Remove switchboard '+id+' from this app?'))return;
+  if(client&&client.connected){
+    client.unsubscribe(`ssp/${id}/state`);
+    client.unsubscribe(`ssp/${id}/online`);
+  }
+  devices=devices.filter(d=>d.id!==id);
+  delete rawMap[id];
+  delete onlineMap[id];
+  if(activeId===id)activeId=devices[0].id;
+  saveCreds();
+  buildEffectiveState();
+  renderDevList();
+  render();
+  toast('Board removed');
+}
+
+function exportBackup(){
+  if(!S){toast('Wait for switchboard to connect first');return;}
+  const data={
+    version:1,
+    deviceId:activeId,
+    board:getBoardLabel(getDeviceObj(activeId)),
+    exportedAt:new Date().toISOString(),
+    ord:getActiveOrder(),
+    relays:S.relays.map(r=>({id:r.id,nm:r.nm,rm:r.rm,ic:r.ic,lk:!!r.lk}))
+  };
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=`vajra-backup-${activeId}.json`;
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+  toast('Backup file downloaded!');
+}
+
+function importBackup(inp){
+  const f=inp.files&&inp.files[0];
+  inp.value='';
+  if(!f)return;
+  const rd=new FileReader();
+  rd.onload=()=>{
+    try{
+      const d=JSON.parse(rd.result);
+      if(!d||!Array.isArray(d.relays))throw 0;
+      const meta={};
+      d.relays.forEach(r=>{meta[String(r.id)]={nm:r.nm,rm:r.rm,ic:r.ic,lk:!!r.lk};});
+      lsSet(metaKey(activeId),meta);
+      if(Array.isArray(d.ord))lsSet(ordKey(activeId),d.ord);
+      cMod('dMod');
+      restoreLocalToDevice();
+    }catch(e){toast('Invalid backup file');}
+  };
+  rd.readAsText(f);
+}
+
+function sendCmd(payload,targetId){
+  const tid=targetId||activeId;
+  if(!client||!client.connected||!tid){toast('Not connected');return;}
+  if(navigator.vibrate)navigator.vibrate(14);
+  client.publish(`ssp/${tid}/cmd`,payload);
+}
+
+function cardClick(id){
+  if(arrangeMode)return;
+  if(lpFired){lpFired=false;return;}
+  togRel(id);
+}
+
+function startLP(e,id){
+  if(arrangeMode)return;
+  if(e&&e.target&&e.target.closest('button'))return;
+  lpX=e?e.clientX:0;lpY=e?e.clientY:0;
+  clearTimeout(lpTimer);
+  lpFired=false;
+  lpTimer=setTimeout(()=>{
+    lpFired=true;
+    if(navigator.vibrate)navigator.vibrate(25);
+    oEdit(id);
+  },580);
+}
+function moveLP(e){
+  if(!lpTimer)return;
+  if(Math.abs(e.clientX-lpX)>10||Math.abs(e.clientY-lpY)>10)cancelLP();
+}
+function cancelLP(){clearTimeout(lpTimer);lpTimer=null;}
+
+function togRel(id){
+  if(!S)return;
+  const r=getRelay(id);
+  if(r&&r.lk){toast('Switch is Child-Locked');return;}
+  if(r){
+    const rawR=rawS.relays.find(x=>x.id===id);
+    if(rawR)rawR.st=!r.st;
+    r.st=!r.st;
+    render();
+    sendCmd(`SET|${id}|${r.st?1:0}`);
+  }
+}
+
+function cmdAll(st){if(!st&&!confirm('Turn OFF all unlocked switches on this board?'))return;sendCmd(`ALL|${st}`);}
+function cmdRoomOff(){sendCmd(`ALL|0|${curRoom}`);}
+function oTmr(id){
+  const r=getRelay(id);
+  if(!r)return;
+  tmrId=id;
+  document.getElementById('tTitle').textContent='Timer: '+r.nm;
+  document.getElementById('tMod').classList.add('open');
+}
+function cMod(id){document.getElementById(id||'tMod').classList.remove('open');}
+function setTmr(min){sendCmd(`TMR|${tmrId}|${min*60}`);toast(min>0?'Auto-OFF in '+min+' min':'Timer cancelled');cMod('tMod');}
+
+// ===== Edit Switch =====
+function oEdit(id){
+  if(!S)return;
+  const r=getRelay(id);
+  if(!r)return;
+  edId=id;
+  const ord=getActiveOrder();
+  const curPos=ord.indexOf(id);
+  document.getElementById('eTitle').textContent='Edit Switch '+(id+1);
+  document.getElementById('eName').value=r.nm;
+  document.getElementById('eRoom').value=r.rm;
+  document.getElementById('eIcon').value=ICO[r.ic]?r.ic:'bulb';
+  document.getElementById('eLock').checked=!!r.lk;
+  const rms=[...new Set(S.relays.map(x=>x.rm))];
+  document.getElementById('roomDL').innerHTML=rms.map(rm=>`<option value="${esc(rm)}">`).join('');
+  document.getElementById('ePos').innerHTML=ord.map((_,i)=>`<option value="${i}" ${i===curPos?'selected':''}>Position #${i+1}</option>`).join('');
+  document.getElementById('eMod').classList.add('open');
+}
+
+function saveEdit(){
+  if(!S||!rawS)return;
+  const nm=(document.getElementById('eName').value.trim()||('Switch '+(edId+1))).replace(/\|/g,' ');
+  const rm=(document.getElementById('eRoom').value.trim()||'General').replace(/\|/g,' ');
+  const ic=document.getElementById('eIcon').value||'bulb';
+  const lk=document.getElementById('eLock').checked;
+  const newPos=parseInt(document.getElementById('ePos').value);
+
+  const meta=lsGet(metaKey(),{});
+  meta[String(edId)]={nm,rm,ic,lk};
+  lsSet(metaKey(),meta);
+  if(Array.isArray(rawS.ord))lsSet(syncKey(),true);
+
+  const rawR=rawS.relays.find(x=>x.id===edId);
+  if(rawR){rawR.nm=nm;rawR.rm=rm;rawR.ic=ic;rawR.lk=lk;}
+
+  sendCmd(`EDIT|${edId}|${nm}|${rm}|${ic}|${lk?1:0}`);
+
+  const ord=getActiveOrder().slice();
+  const oldPos=ord.indexOf(edId);
+  if(Number.isInteger(newPos)&&oldPos>=0&&newPos>=0&&newPos<ord.length&&newPos!==oldPos){
+    ord.splice(oldPos,1);
+    ord.splice(newPos,0,edId);
+    if(arrangeMode){draftOrd=ord;}
+    else{commitOrder(ord,false);}
+  }
+
+  buildEffectiveState();
+  render();
+  cMod('eMod');
+  toast('Switch updated!');
+}
+
+function resetSingleMeta(){
+  const meta=lsGet(metaKey(),{});
+  delete meta[String(edId)];
+  lsSet(metaKey(),meta);
+  if(client&&client.connected)sendCmd('SYNC');
+  buildEffectiveState();
+  render();
+  cMod('eMod');
+  toast('Switch reset to device name');
+}
+
+// ===== Arrange / Reorder Mode =====
+function toggleArrange(){
+  if(arrangeMode){saveArrange();return;}
+  if(!S)return;
+  curRoom='All';
+  draftOrd=getActiveOrder().slice();
+  arrangeMode=true;
+  render();
+}
+
+function cancelArrange(){
+  arrangeMode=false;
+  draftOrd=[];
+  render();
+}
+
+function moveCard(idx,dir){
+  const ni=idx+dir;
+  if(ni<0||ni>=draftOrd.length)return;
+  const tmp=draftOrd[idx];
+  draftOrd[idx]=draftOrd[ni];
+  draftOrd[ni]=tmp;
+  if(navigator.vibrate)navigator.vibrate(10);
+  render();
+}
+
+function resetOrder(){
+  if(!rawS)return;
+  draftOrd=Array.from({length:rawS.relays.length},(_,i)=>i);
+  render();
+  toast('Order reset to default (1, 2, 3...) — tap Save Order');
+}
+
+function commitOrder(ord,showMsg){
+  lsSet(ordKey(),ord);
+  if(rawS&&Array.isArray(rawS.ord)){rawS.ord=ord.slice();lsSet(syncKey(),true);}
+  sendCmd('ORD|'+ord.join(','));
+  if(showMsg)toast('Switch order saved!');
+}
+
+function saveArrange(){
+  const ord=draftOrd.slice();
+  arrangeMode=false;
+  commitOrder(ord,true);
+  render();
+}
+
+function onDragStart(e,idx){dragSrcIdx=idx;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(idx));}
+function onDragOver(e,el){e.preventDefault();e.dataTransfer.dropEffect='move';el.classList.add('drag-over');}
+function onDragLeave(el){el.classList.remove('drag-over');}
+function onDrop(e,targetIdx,el){
+  e.preventDefault();
+  el.classList.remove('drag-over');
+  if(dragSrcIdx<0||dragSrcIdx===targetIdx)return;
+  const moved=draftOrd.splice(dragSrcIdx,1)[0];
+  draftOrd.splice(targetIdx,0,moved);
+  dragSrcIdx=-1;
+  render();
+}
+
+function renderDevBar(){
+  const bar=document.getElementById('devBar');
+  if(!bar)return;
+  bar.innerHTML=devices.map(d=>{
+    const onl=onlineMap[d.id];
+    const rs=rawMap[d.id];
+    const onCnt=rs&&rs.relays?rs.relays.filter(x=>x.st).length:0;
+    const tot=rs&&rs.relays?rs.relays.length:0;
+    return `<button class="dev-tab ${d.id===activeId?'act':''}" onclick="switchBoard('${esc(d.id)}')">
+      <span class="dot ${onl?'on':(onl===false?'err':'warn')}"></span>
+      <span>${esc(getBoardLabel(d))}</span>
+      ${tot?`<span class="cnt">${onCnt}/${tot}</span>`:''}
+    </button>`;
+  }).join('')+`<button class="dev-add" onclick="oDevices()">+ Add Board</button>`;
+}
+
+function render(){
+  renderDevBar();
+  const curDev=getDeviceObj(activeId);
+  document.getElementById('recBar').className='rec-bar'+(shouldShowRestoreBanner(activeId)?' show':'');
+
+  if(!S){
+    document.getElementById('waitBox').style.display='block';
+    document.getElementById('boardContent').style.display='none';
+    document.getElementById('waitTitle').textContent='Connecting to '+getBoardLabel(curDev)+'...';
+    document.getElementById('dTitle').textContent=getBoardLabel(curDev);
+    return;
+  }
+
+  document.getElementById('waitBox').style.display='none';
+  document.getElementById('boardContent').style.display='block';
+  document.getElementById('bTitle').textContent=S.brand||'Vajra SmartSwitch';
+  document.getElementById('dTitle').textContent=(curDev&&curDev.label)?curDev.label:(S.dev||'Smart Home');
+  document.title=S.brand||'Vajra SmartSwitch';
+
+  const on=S.relays.filter(r=>r.st).length,tot=S.relays.length;
+  document.getElementById('aCnt').textContent=on;
+  document.getElementById('tCnt').textContent=tot;
+  document.getElementById('aBar').style.width=(tot?on*100/tot:0)+'%';
+  document.getElementById('metaInfo').textContent=(S.time?S.time.slice(-8,-3):'--:--')+' | Signal '+S.rssi+' dBm';
+
+  const arrBtn=document.getElementById('arrBtn');
+  arrBtn.innerHTML=arrangeMode?'&#10003; Save Order':'&#8645; Arrange';
+  arrBtn.className=arrangeMode?'btn btn-p':'btn btn-w';
+  document.getElementById('arrBar').className='arr-bar'+(arrangeMode?' show':'');
+
+  const ord=getActiveOrder();
+  const byId=new Map(S.relays.map(r=>[r.id,r]));
+  const ordered=ord.map(id=>byId.get(id)).filter(Boolean);
+
+  const rms=['All',...new Set(ordered.map(r=>r.rm))];
+  if(!rms.includes(curRoom)||arrangeMode)curRoom='All';
+  document.getElementById('roomTabs').style.display=arrangeMode?'none':'flex';
+  document.getElementById('roomTabs').innerHTML=rms.map(rm=>`<button class="chip ${rm===curRoom?'act':''}" onclick="curRoom='${rm.replace(/'/g,"\\'")}';render()">${esc(rm)}</button>`).join('');
+  document.getElementById('rmOffBtn').style.display=(!arrangeMode&&curRoom!=='All')?'inline-block':'none';
+
+  const vis=curRoom==='All'?ordered:ordered.filter(r=>r.rm===curRoom);
+  document.getElementById('grid').innerHTML=vis.map((r,idx)=>{
+    if(arrangeMode){
+      return `
+      <div class="card arr ${r.st?'on':''}" data-ic="${esc(r.ic)}" draggable="true"
+           ondragstart="onDragStart(event,${idx})" ondragover="onDragOver(event,this)"
+           ondragleave="onDragLeave(this)" ondrop="onDrop(event,${idx},this)">
+        <div class="ctop">
+          <div class="row" style="gap:6px">
+            <span class="pos-b">#${idx+1}</span>
+            <div class="ico" style="width:34px;height:34px;font-size:16px">${ICO[r.ic]||ICO.bulb}</div>
+          </div>
+          <button class="mbtn" title="Edit Name" onclick="event.stopPropagation();oEdit(${r.id})">&#9998;</button>
+        </div>
+        <div>
+          <div class="cname">${esc(r.nm)}</div>
+          <div class="csub">${esc(r.rm)} &middot; Switch ${r.id+1}</div>
+        </div>
+        <div class="cfoot">
+          <div class="mv-row">
+            <button class="mv-btn" ${idx===0?'disabled':''} onclick="event.stopPropagation();moveCard(${idx},-1)" title="Move Left">&#9664;</button>
+            <button class="mv-btn" ${idx===vis.length-1?'disabled':''} onclick="event.stopPropagation();moveCard(${idx},1)" title="Move Right">&#9654;</button>
+          </div>
+        </div>
+      </div>`;
+    }
+    return `
+    <div class="card ${r.st?'on':''}" data-ic="${esc(r.ic)}" onclick="cardClick(${r.id})"
+         onpointerdown="startLP(event,${r.id})" onpointermove="moveLP(event)" onpointerup="cancelLP()" onpointerleave="cancelLP()" onpointercancel="cancelLP()">
+      <div class="ctop">
+        <div class="ico">${ICO[r.ic]||ICO.bulb}</div>
+        <div class="tools">
+          ${r.lk?'<span class="mbtn" title="Locked">&#128274;</span>':''}
+          <button class="mbtn" title="Timer" onclick="event.stopPropagation();oTmr(${r.id})">&#9201;</button>
+          <button class="mbtn" title="Edit Switch" onclick="event.stopPropagation();oEdit(${r.id})">&#9998;</button>
+        </div>
+      </div>
+      <div>
+        <div class="cname">${esc(r.nm)}</div>
+        <div class="csub">${esc(r.rm)}</div>
+        ${r.tm>0?`<span class="ttag">OFF ${fmtT(r.tm)}</span>`:''}
+      </div>
+      <div class="cfoot"><span class="ch">Switch ${r.id+1}</span><div class="sw"></div></div>
+    </div>`;
+  }).join('');
+}
+
+loadSaved();
+</script>
+</body>
+</html>
