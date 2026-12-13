@@ -72,6 +72,8 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
 .card.on{background:var(--on);border-color:var(--bdron);box-shadow:0 0 22px rgba(56,189,248,.18)}
 .card.arr{border:1.5px dashed var(--acc);cursor:grab}
 .card.arr:active{transform:none;cursor:grabbing}
+.card.hid-c{opacity:.52;border-style:dotted}
+.hid-b{display:inline-flex;align-items:center;padding:2px 7px;border-radius:99px;background:rgba(239,68,68,.18);color:var(--red);font-size:10px;font-weight:700}
 .card.drag-over{border-color:var(--warm);box-shadow:0 0 0 2px rgba(245,158,11,.35);transform:scale(1.02)}
 .ctop{display:flex;justify-content:space-between;align-items:flex-start;gap:4px}
 .ico{width:40px;height:40px;border-radius:12px;background:var(--bg2);display:grid;place-items:center;color:var(--mut);font-size:19px;flex-shrink:0}
@@ -198,13 +200,14 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
 
       <div class="arr-bar" id="arrBar">
         <div>
-          <div style="font-weight:700;font-size:13.5px;color:var(--acc)">&#8645; Arrange Switches</div>
-          <div class="bs">Tap <b>&#9664; / &#9654;</b> or drag cards to set 1st, 2nd, 3rd switch order.</div>
+          <div style="font-weight:700;font-size:13.5px;color:var(--acc)">&#8645; Arrange &amp; Hide Switches</div>
+          <div class="bs">Tap <b>&#9664; / &#9654;</b> to reorder, or <b>Hide / Show</b> to hide unused switches.</div>
         </div>
         <div class="row">
+          <button class="btn" id="unhidAllBtn" style="display:none" onclick="unhideAll()">Show All Hidden</button>
           <button class="btn btn-r" onclick="resetOrder()">Reset Order</button>
           <button class="btn" onclick="cancelArrange()">Cancel</button>
-          <button class="btn btn-p" onclick="saveArrange()">&#10003; Save Order</button>
+          <button class="btn btn-p" onclick="saveArrange()">&#10003; Save</button>
         </div>
       </div>
 
@@ -252,6 +255,7 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
         </select>
       </div>
       <div class="fld"><label>Display Position</label><select class="sel" id="ePos"></select></div>
+      <label class="row" style="font-size:13px;font-weight:600;cursor:pointer"><input type="checkbox" id="eHide" style="width:18px;height:18px"> Hide Switch (Remove unused switch from screen)</label>
       <label class="row" style="font-size:13px;font-weight:600;cursor:pointer"><input type="checkbox" id="eLock" style="width:18px;height:18px"> Child Lock (Prevent accidental tap)</label>
     </div>
     <div class="row" style="justify-content:space-between;margin-top:16px">
@@ -317,7 +321,7 @@ const DEFAULT_HOST='h721aba2.ala.asia-southeast1.emqxsl.com';
 const DEFAULT_PORT=8084;
 const ICO={bulb:'&#128161;',fan:'&#127744;',ac:'&#10052;',tv:'&#128250;',lamp:'&#128294;',strip:'&#10024;',plug:'&#128268;',heater:'&#128293;',motor:'&#128167;'};
 let client=null,rawMap={},onlineMap={},devices=[],activeId='',rawS=null,S=null;
-let curRoom='All',tmrId=0,edId=0,arrangeMode=false,draftOrd=[],dragSrcIdx=-1;
+let curRoom='All',tmrId=0,edId=0,arrangeMode=false,draftOrd=[],draftHid=new Set(),dragSrcIdx=-1;
 let lpTimer=null,lpFired=false,lpX=0,lpY=0,dismissedRestore={},restoring=false;
 
 function toast(m){const e=document.getElementById('toast');e.textContent=m;e.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>e.classList.remove('show'),2700);}
@@ -333,6 +337,42 @@ function metaKey(id){return 'ssp_meta_'+(id||activeId||'DEF');}
 function ordKey(id){return 'ssp_ord_'+(id||activeId||'DEF');}
 function syncKey(id){return 'ssp_synced_'+(id||activeId||'DEF');}
 function ipKey(id){return 'ssp_ip_'+(id||activeId||'DEF');}
+function hidKey(id){return 'ssp_hid_'+(id||activeId||'DEF');}
+
+function getHiddenSet(id){
+  const tid=id||activeId;
+  if(arrangeMode&&tid===activeId)return draftHid;
+  const raw=rawMap[tid];
+  if(raw&&typeof raw.hid==='number'){
+    const s=new Set();
+    for(let i=0;i<16;i++)if((raw.hid>>i)&1)s.add(i);
+    return s;
+  }
+  const arr=lsGet(hidKey(tid),[]);
+  return new Set(Array.isArray(arr)?arr.map(Number).filter(Number.isInteger):[]);
+}
+
+function commitHidden(setObj,showMsg){
+  const arr=[...setObj].sort((a,b)=>a-b);
+  lsSet(hidKey(),arr);
+  let mask=0;
+  arr.forEach(i=>{if(i>=0&&i<16)mask|=(1<<i);});
+  if(rawS&&typeof rawS.hid==='number')rawS.hid=mask;
+  sendCmd('HID|'+mask);
+  if(showMsg)toast(arr.length?arr.length+' switch(es) hidden':'All switches visible');
+}
+
+function toggleHideInArr(id){
+  if(draftHid.has(id))draftHid.delete(id);
+  else draftHid.add(id);
+  render();
+}
+
+function unhideAll(){
+  draftHid.clear();
+  render();
+  toast('All hidden switches shown — tap Save');
+}
 
 function setMode(m){
   if(m==='cloud'){
@@ -689,6 +729,7 @@ function exportBackup(){
     board:getBoardLabel(getDeviceObj(activeId)),
     exportedAt:new Date().toISOString(),
     ord:getActiveOrder(),
+    hid:[...getHiddenSet()],
     relays:S.relays.map(r=>({id:r.id,nm:r.nm,rm:r.rm,ic:r.ic,lk:!!r.lk}))
   };
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
@@ -713,6 +754,7 @@ function importBackup(inp){
       d.relays.forEach(r=>{meta[String(r.id)]={nm:r.nm,rm:r.rm,ic:r.ic,lk:!!r.lk};});
       lsSet(metaKey(activeId),meta);
       if(Array.isArray(d.ord))lsSet(ordKey(activeId),d.ord);
+      if(Array.isArray(d.hid))commitHidden(new Set(d.hid.map(Number)),false);
       cMod('dMod');
       restoreLocalToDevice();
     }catch(e){toast('Invalid backup file');}
@@ -788,6 +830,7 @@ function oEdit(id){
   document.getElementById('eName').value=r.nm;
   document.getElementById('eRoom').value=r.rm;
   document.getElementById('eIcon').value=ICO[r.ic]?r.ic:'bulb';
+  document.getElementById('eHide').checked=getHiddenSet().has(id);
   document.getElementById('eLock').checked=!!r.lk;
   const rms=[...new Set(S.relays.map(x=>x.rm))];
   document.getElementById('roomDL').innerHTML=rms.map(rm=>`<option value="${esc(rm)}">`).join('');
@@ -800,8 +843,14 @@ function saveEdit(){
   const nm=(document.getElementById('eName').value.trim()||('Switch '+(edId+1))).replace(/\|/g,' ');
   const rm=(document.getElementById('eRoom').value.trim()||'General').replace(/\|/g,' ');
   const ic=document.getElementById('eIcon').value||'bulb';
+  const hd=document.getElementById('eHide').checked;
   const lk=document.getElementById('eLock').checked;
   const newPos=parseInt(document.getElementById('ePos').value);
+
+  const curHid=new Set(getHiddenSet());
+  if(hd)curHid.add(edId); else curHid.delete(edId);
+  if(arrangeMode){draftHid=curHid;}
+  else{commitHidden(curHid,false);}
 
   const meta=lsGet(metaKey(),{});
   meta[String(edId)]={nm,rm,ic,lk};
@@ -845,6 +894,7 @@ function toggleArrange(){
   if(!S)return;
   curRoom='All';
   draftOrd=getActiveOrder().slice();
+  draftHid=new Set(getHiddenSet());
   arrangeMode=true;
   render();
 }
@@ -852,6 +902,7 @@ function toggleArrange(){
 function cancelArrange(){
   arrangeMode=false;
   draftOrd=[];
+  draftHid=new Set();
   render();
 }
 
@@ -881,8 +932,11 @@ function commitOrder(ord,showMsg){
 
 function saveArrange(){
   const ord=draftOrd.slice();
+  const hid=new Set(draftHid);
   arrangeMode=false;
-  commitOrder(ord,true);
+  commitOrder(ord,false);
+  commitHidden(hid,false);
+  toast('Order & visibility saved!');
   render();
 }
 
@@ -934,40 +988,48 @@ function render(){
   document.getElementById('dTitle').textContent=(curDev&&curDev.label)?curDev.label:(S.dev||'Smart Home');
   document.title=S.brand||'Vajra SmartSwitch';
 
-  const on=S.relays.filter(r=>r.st).length,tot=S.relays.length;
+  const hidSet=getHiddenSet();
+  const ord=getActiveOrder();
+  const byId=new Map(S.relays.map(r=>[r.id,r]));
+  const orderedAll=ord.map(id=>byId.get(id)).filter(Boolean);
+  const visibleAll=orderedAll.filter(r=>!hidSet.has(r.id));
+
+  const on=visibleAll.filter(r=>r.st).length,tot=visibleAll.length;
   document.getElementById('aCnt').textContent=on;
   document.getElementById('tCnt').textContent=tot;
   document.getElementById('aBar').style.width=(tot?on*100/tot:0)+'%';
-  document.getElementById('metaInfo').textContent=(S.time?S.time.slice(-8,-3):'--:--')+' | Signal '+S.rssi+' dBm';
+  const hidTxt=hidSet.size?` | ${hidSet.size} hidden`:'';
+  document.getElementById('metaInfo').textContent=(S.time?S.time.slice(-8,-3):'--:--')+' | Signal '+S.rssi+' dBm'+hidTxt;
 
   const arrBtn=document.getElementById('arrBtn');
-  arrBtn.innerHTML=arrangeMode?'&#10003; Save Order':'&#8645; Arrange';
+  arrBtn.innerHTML=arrangeMode?'&#10003; Save':'&#8645; Arrange'+(hidSet.size?` (${hidSet.size} hid)`:'');
   arrBtn.className=arrangeMode?'btn btn-p':'btn btn-w';
   document.getElementById('arrBar').className='arr-bar'+(arrangeMode?' show':'');
+  document.getElementById('unhidAllBtn').style.display=(arrangeMode&&draftHid.size>0)?'inline-flex':'none';
 
-  const ord=getActiveOrder();
-  const byId=new Map(S.relays.map(r=>[r.id,r]));
-  const ordered=ord.map(id=>byId.get(id)).filter(Boolean);
-
-  const rms=['All',...new Set(ordered.map(r=>r.rm))];
+  const rms=['All',...new Set(visibleAll.map(r=>r.rm))];
   if(!rms.includes(curRoom)||arrangeMode)curRoom='All';
   document.getElementById('roomTabs').style.display=arrangeMode?'none':'flex';
   document.getElementById('roomTabs').innerHTML=rms.map(rm=>`<button class="chip ${rm===curRoom?'act':''}" onclick="curRoom='${rm.replace(/'/g,"\\'")}';render()">${esc(rm)}</button>`).join('');
   document.getElementById('rmOffBtn').style.display=(!arrangeMode&&curRoom!=='All')?'inline-block':'none';
 
-  const vis=curRoom==='All'?ordered:ordered.filter(r=>r.rm===curRoom);
+  const vis=arrangeMode?orderedAll:(curRoom==='All'?visibleAll:visibleAll.filter(r=>r.rm===curRoom));
   document.getElementById('grid').innerHTML=vis.map((r,idx)=>{
     if(arrangeMode){
+      const isH=draftHid.has(r.id);
       return `
-      <div class="card arr ${r.st?'on':''}" data-ic="${esc(r.ic)}" draggable="true"
+      <div class="card arr ${r.st?'on':''} ${isH?'hid-c':''}" data-ic="${esc(r.ic)}" draggable="true"
            ondragstart="onDragStart(event,${idx})" ondragover="onDragOver(event,this)"
            ondragleave="onDragLeave(this)" ondrop="onDrop(event,${idx},this)">
         <div class="ctop">
-          <div class="row" style="gap:6px">
+          <div class="row" style="gap:5px">
             <span class="pos-b">#${idx+1}</span>
-            <div class="ico" style="width:34px;height:34px;font-size:16px">${ICO[r.ic]||ICO.bulb}</div>
+            ${isH?'<span class="hid-b">Hidden</span>':''}
           </div>
-          <button class="mbtn" title="Edit Name" onclick="event.stopPropagation();oEdit(${r.id})">&#9998;</button>
+          <div class="row" style="gap:2px">
+            <button class="btn" style="padding:4px 8px;font-size:11px" onclick="event.stopPropagation();toggleHideInArr(${r.id})">${isH?'Show':'Hide'}</button>
+            <button class="mbtn" title="Edit Name" onclick="event.stopPropagation();oEdit(${r.id})">&#9998;</button>
+          </div>
         </div>
         <div>
           <div class="cname">${esc(r.nm)}</div>
