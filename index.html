@@ -16,19 +16,33 @@
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt);padding-bottom:44px;min-height:100vh}
 button,input,select{font-family:inherit;color:inherit}
 .wrap{max-width:1040px;margin:0 auto;padding:0 14px}
-.top{position:sticky;top:0;z-index:30;backdrop-filter:blur(12px);background:var(--nav);border-bottom:1px solid var(--bdr)}
-.top-in{height:60px;display:flex;align-items:center;justify-content:space-between;gap:8px}
-.brand{display:flex;align-items:center;gap:10px;min-width:0}
-.logo{width:36px;height:36px;border-radius:11px;background:linear-gradient(135deg,var(--acc),var(--acc2));display:grid;place-items:center;color:#fff;font-weight:800;flex-shrink:0}
-.bt{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bs{font-size:11.5px;color:var(--mut)}
-.pill-st{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:99px;background:var(--card);border:1px solid var(--bdr);font-size:11.5px;font-weight:600;cursor:pointer}
-.mode-sw{display:inline-flex;padding:3px;border-radius:99px;background:var(--bg2);border:1px solid var(--bdr);gap:2px}
-.mseg{border:none;background:transparent;color:var(--mut);padding:4px 9px;border-radius:99px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;transition:.15s}
+.top{position:sticky;top:0;z-index:30;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);background:var(--nav);border-bottom:1px solid var(--bdr)}
+.top-in{min-height:60px;padding:10px 0;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+.btxt{min-width:0;overflow:hidden}
+.logo{width:36px;height:36px;border-radius:11px;background:linear-gradient(135deg,var(--acc),var(--acc2));display:grid;place-items:center;color:#fff;font-weight:800;flex-shrink:0;font-size:17px}
+.bt{font-weight:700;font-size:15px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bs{font-size:11.5px;color:var(--mut);line-height:1.35}
+.btxt .bs{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top-act{display:flex;align-items:center;gap:8px;flex-shrink:0;flex-wrap:nowrap}
+.top-icons{display:flex;align-items:center;gap:7px;flex-shrink:0}
+.top-ctrl{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.pill-st{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:11px;background:var(--card);border:1px solid var(--bdr);font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;flex-shrink:0}
+.mode-sw{display:inline-flex;align-items:center;height:36px;padding:3px;border-radius:11px;background:var(--bg2);border:1px solid var(--bdr);gap:3px;flex-shrink:0}
+.mseg{border:none;background:transparent;color:var(--mut);height:28px;padding:0 10px;border-radius:8px;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:4px;transition:.15s}
 .mseg.act{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff}
-@media(max-width:460px){.bt{font-size:13.5px}.bs{font-size:10.5px}.mseg{padding:4px 7px;font-size:10.5px}.pill-st{padding:4px 8px;font-size:11px}}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--mut);flex-shrink:0}.dot.on{background:var(--grn);box-shadow:0 0 8px var(--grn)}.dot.warn{background:var(--warm)}.dot.err{background:var(--red)}
-.ibtn{width:36px;height:36px;border-radius:11px;border:1px solid var(--bdr);background:var(--card);display:grid;place-items:center;cursor:pointer;font-size:15px}
+.ibtn{width:36px;height:36px;border-radius:11px;border:1px solid var(--bdr);background:var(--card);display:grid;place-items:center;cursor:pointer;font-size:16px;line-height:1;flex-shrink:0;padding:0}
+.ibtn:active,.pill-st:active{transform:scale(.96)}
+@media(max-width:639px){
+  .top-in{flex-wrap:wrap;row-gap:9px;padding:10px 0 9px}
+  .brand{order:1;flex:1 1 auto}
+  .top-icons{order:2}
+  .top-ctrl{order:3;width:100%;justify-content:space-between;padding-top:8px;border-top:1px solid var(--bdr)}
+  .mode-sw{height:34px}
+  .mseg{height:26px;padding:0 11px;font-size:11.5px}
+  .pill-st{height:34px;padding:0 11px;font-size:11.5px}
+}
 .panel{background:var(--card);border:1px solid var(--bdr);border-radius:20px;padding:22px;margin:22px auto;max-width:460px}
 .panel h2{font-size:18px;margin-bottom:6px}.pdesc{font-size:12.5px;color:var(--mut);margin-bottom:16px;line-height:1.45}
 .fgrid{display:grid;gap:12px}
@@ -112,14 +126,16 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
   <div class="wrap top-in">
     <div class="brand">
       <div class="logo">&#9889;</div>
-      <div><div class="bt" id="bTitle">Vajra SmartSwitch</div><div class="bs" id="dTitle">Smart Home Automation</div></div>
+      <div class="btxt"><div class="bt" id="bTitle">Vajra SmartSwitch</div><div class="bs" id="dTitle">Smart Home Automation</div></div>
     </div>
-    <div class="row" style="gap:6px">
+    <div class="top-ctrl">
       <div class="mode-sw" id="modeSw" title="Switch Cloud / Local Wi-Fi">
         <button class="mseg act" id="mCloud" onclick="setMode('cloud')">&#9729; Cloud</button>
         <button class="mseg" id="mLocal" onclick="setMode('local')">&#127968; Local</button>
       </div>
       <button class="pill-st" onclick="showLogin(true)"><span class="dot" id="sDot"></span><span id="sTxt">Login</span></button>
+    </div>
+    <div class="top-icons">
       <button class="ibtn" id="mgrBtn" style="display:none" onclick="oDevices()" title="Manage Switchboards & Backup">&#9881;</button>
       <button class="ibtn" onclick="togTheme()" title="Theme">&#9788;</button>
     </div>
