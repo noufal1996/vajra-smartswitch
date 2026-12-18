@@ -60,6 +60,8 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
 .dev-add:hover{border-color:var(--acc);background:rgba(56,189,248,.08)}
 .rec-bar{display:none;margin:12px 0 0;padding:12px 14px;border-radius:16px;background:rgba(245,158,11,.13);border:1px solid rgba(245,158,11,.45);align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
 .rec-bar.show{display:flex}
+.loc-bar{display:none;margin:10px 0 0;padding:10px 14px;border-radius:14px;background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.4);align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.loc-bar.show{display:flex}
 .hero{margin:12px 0;padding:16px;border-radius:20px;background:var(--card);border:1px solid var(--bdr);display:grid;gap:12px}
 .hero-top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
 .hnum{font-size:28px;font-weight:800;color:var(--acc)}
@@ -168,6 +170,18 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
   <section id="dashView" style="display:none">
     <!-- Multi-Switchboard Selector Strip -->
     <div class="dev-bar" id="devBar"></div>
+
+    <!-- Unified Local Wi-Fi Mode Bar (Active in Native App Local Mode) -->
+    <div class="loc-bar" id="locBar">
+      <div>
+        <div style="font-weight:700;font-size:13px;color:var(--grn)">&#127968; Local Wi-Fi Mode &middot; All Boards Unified</div>
+        <div class="bs">Controlling all switchboards directly over Home Wi-Fi (Zero Internet).</div>
+      </div>
+      <div class="row">
+        <button class="btn btn-g" id="scanLocBtn" onclick="scanLocalBoards()">&#128269; Scan Boards</button>
+        <button class="btn" onclick="oDevices()">Edit IPs</button>
+      </div>
+    </div>
 
     <!-- One-Click Saved Names/Order Recovery Banner -->
     <div class="rec-bar" id="recBar">
@@ -311,22 +325,22 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
   </div>
 </div>
 
-<!-- Local Wi-Fi Offline Mode Modal -->
+<!-- Local Wi-Fi Offline Mode Modal (Web Browser Multi-Board Hub) -->
 <div class="modbg" id="lMod" onclick="if(event.target===this)cMod('lMod')">
   <div class="mod">
-    <div class="mhead"><h3>&#127968; Local Wi-Fi Control</h3><button class="ibtn" onclick="cMod('lMod')">&times;</button></div>
-    <p class="pdesc" style="margin-bottom:12px">Control your switchboard directly over Home Wi-Fi with <b>zero internet</b>. Make sure your phone is connected to the same Home Wi-Fi router.</p>
+    <div class="mhead"><h3>&#127968; Local Wi-Fi Control (All Boards)</h3><button class="ibtn" onclick="cMod('lMod')">&times;</button></div>
+    <p class="pdesc" style="margin-bottom:10px">Connect to your Home Wi-Fi and open any switchboard directly with <b>zero internet</b>. For unified 1-screen control of all boards in Local Mode, use the <b>Vajra SmartSwitch Android App</b>.</p>
+    <div class="list" id="locBoardList"></div>
+    <div class="sep"></div>
     <div class="fgrid">
       <div class="fld">
-        <label>Switchboard Local IP / Address</label>
-        <input class="inp" id="locAddr" placeholder="e.g. 192.168.1.25 or smartswitch.local">
+        <label>Manual Local IP / Address</label>
+        <input class="inp" id="locAddr" placeholder="e.g. 192.168.1.2">
       </div>
     </div>
-    <div class="row" style="margin-top:14px">
-      <button class="btn btn-p" style="flex:1;justify-content:center" onclick="goLocalAddr()">&#127968; Open Local Control</button>
-    </div>
-    <div class="row" style="margin-top:8px">
-      <button class="btn" style="flex:1;justify-content:center" onclick="goLocalUrl('http://smartswitch.local/')">Try smartswitch.local</button>
+    <div class="row" style="margin-top:10px">
+      <button class="btn btn-p" style="flex:1;justify-content:center" onclick="goLocalAddr()">&#127968; Open IP</button>
+      <button class="btn" onclick="goLocalUrl('./VajraSmartSwitch.apk')">&#11015; Android App</button>
     </div>
   </div>
 </div>
@@ -337,6 +351,7 @@ const DEFAULT_HOST='h721aba2.ala.asia-southeast1.emqxsl.com';
 const DEFAULT_PORT=8084;
 const ICO={bulb:'&#128161;',fan:'&#127744;',ac:'&#10052;',tv:'&#128250;',lamp:'&#128294;',strip:'&#10024;',plug:'&#128268;',heater:'&#128293;',motor:'&#128167;'};
 let client=null,rawMap={},onlineMap={},devices=[],activeId='',rawS=null,S=null;
+let connMode='cloud',localPollTimer=null,localBusy=false,httpSeq=1,httpCbs={},localPin='1234';
 let curRoom='All',tmrId=0,edId=0,arrangeMode=false,draftOrd=[],draftHid=new Set(),dragSrcIdx=-1;
 let lpTimer=null,lpFired=false,lpX=0,lpY=0,dismissedRestore={},restoring=false;
 
@@ -390,21 +405,157 @@ function unhideAll(){
   toast('All hidden switches shown — tap Save');
 }
 
+function hasNativeLocal(){return !!(window.VajraAndroid&&typeof window.VajraAndroid.localHttp==='function');}
+
+function syncNativeConfig(){
+  if(!window.VajraAndroid||!window.VajraAndroid.saveAppConfig)return;
+  try{
+    const ips={};
+    devices.forEach(d=>{const ip=lsGet(ipKey(d.id),'');if(ip)ips[d.id]=ip;});
+    window.VajraAndroid.saveAppConfig(JSON.stringify({devices,activeId,ips,localPin}));
+  }catch(e){}
+}
+
+window.__vajraHttpCb=function(reqId,ok,body){
+  const fn=httpCbs[reqId];
+  if(fn){delete httpCbs[reqId];fn(!!ok,body||'');}
+};
+
+function nativeHttp(method,url,formBody){
+  return new Promise(resolve=>{
+    const id=httpSeq++;
+    const t=setTimeout(()=>{if(httpCbs[id]){delete httpCbs[id];resolve({ok:false,body:''});}},3800);
+    httpCbs[id]=(ok,body)=>{clearTimeout(t);resolve({ok,body});};
+    try{window.VajraAndroid.localHttp(id,method,url,formBody||'');}
+    catch(e){clearTimeout(t);delete httpCbs[id];resolve({ok:false,body:''});}
+  });
+}
+
+window.__vajraScanCb=function(jsonStr){
+  const b=document.getElementById('scanLocBtn');
+  if(b){b.disabled=false;b.innerHTML='&#128269; Scan Boards';}
+  try{
+    const found=JSON.parse(jsonStr||'[]');
+    if(!found.length){toast('No switchboards found on this Wi-Fi');return;}
+    let added=0;
+    found.forEach(item=>{
+      const tid=String(item.id||'').toUpperCase();
+      if(!tid||!item.ip)return;
+      lsSet(ipKey(tid),item.ip);
+      lsSet('ssp_last_ip',item.ip);
+      if(!devices.some(d=>d.id===tid)){devices.push({id:tid,label:item.dev||''});added++;}
+      if(item.state){rawMap[tid]=item.state;onlineMap[tid]=true;}
+    });
+    if(!activeId&&devices.length)activeId=devices[0].id;
+    saveCreds();
+    syncNativeConfig();
+    buildEffectiveState();
+    updateStatusPill();
+    render();
+    toast('Found '+found.length+' board(s)'+(added?' (+'+added+' new)':'')+'!');
+  }catch(e){toast('Scan completed');}
+};
+
+function scanLocalBoards(){
+  if(!window.VajraAndroid||!window.VajraAndroid.scanLocalBoards){toast('Auto-Scan available in Vajra Android App');return;}
+  const b=document.getElementById('scanLocBtn');
+  if(b){b.disabled=true;b.textContent='Scanning...';}
+  toast('Scanning Home Wi-Fi for all switchboards...');
+  try{window.VajraAndroid.scanLocalBoards();}catch(e){if(b){b.disabled=false;b.innerHTML='&#128269; Scan Boards';}}
+}
+
+async function pollLocalBoard(id){
+  const ip=lsGet(ipKey(id),'')||(rawMap[id]&&rawMap[id].ip?rawMap[id].ip:'');
+  if(!ip){onlineMap[id]=false;return;}
+  const res=await nativeHttp('GET','http://'+ip+'/api/state','');
+  if(res.ok&&res.body){
+    try{
+      const data=JSON.parse(res.body);
+      rawMap[id]=data;
+      onlineMap[id]=true;
+      if(data.ip)lsSet(ipKey(id),data.ip);
+      if(id===activeId){buildEffectiveState();updateStatusPill();}
+      return;
+    }catch(e){}
+  }
+  onlineMap[id]=false;
+  if(id===activeId)updateStatusPill();
+}
+
+async function pollLocalAll(){
+  if(connMode!=='local'||localBusy||!hasNativeLocal())return;
+  await Promise.all(devices.map(d=>pollLocalBoard(d.id)));
+  render();
+}
+
+function startLocalPolling(){
+  stopLocalPolling();
+  pollLocalAll();
+  localPollTimer=setInterval(pollLocalAll,2300);
+}
+function stopLocalPolling(){if(localPollTimer){clearInterval(localPollTimer);localPollTimer=null;}}
+
 function setMode(m){
   if(m==='cloud'){
+    connMode='cloud';
+    stopLocalPolling();
     document.getElementById('mCloud').classList.add('act');
     document.getElementById('mLocal').classList.remove('act');
+    document.getElementById('locBar').classList.remove('show');
     cMod('lMod');
-    if(window.VajraAndroid&&window.VajraAndroid.openCloud){window.VajraAndroid.openCloud();}
+    if(client&&client.connected){devices.forEach(d=>subscribeDevice(d.id));}
+    else if(document.getElementById('cUser').value.trim()&&activeId){connectCloud();}
+    updateStatusPill();
+    render();
     return;
   }
+  if(hasNativeLocal()){
+    connMode='local';
+    document.getElementById('mCloud').classList.remove('act');
+    document.getElementById('mLocal').classList.add('act');
+    document.getElementById('locBar').classList.add('show');
+    showLogin(false);
+    updateStatusPill();
+    render();
+    const anyIp=devices.some(d=>!!lsGet(ipKey(d.id),''));
+    startLocalPolling();
+    if(!anyIp)scanLocalBoards();
+    else toast('Switched to Unified Local Wi-Fi Mode');
+    return;
+  }
+  renderLocalHub();
   const savedIp=lsGet(ipKey(activeId),'')||(rawS&&rawS.ip?rawS.ip:'')||lsGet('ssp_last_ip','');
-  if(window.VajraAndroid&&window.VajraAndroid.openLocal){
-    window.VajraAndroid.openLocal(savedIp||'','http://smartswitch.local/');
-    return;
-  }
-  document.getElementById('locAddr').value=savedIp||'smartswitch.local';
+  document.getElementById('locAddr').value=savedIp||'192.168.1.2';
   document.getElementById('lMod').classList.add('open');
+}
+
+function renderLocalHub(){
+  const list=document.getElementById('locBoardList');
+  if(!list)return;
+  list.innerHTML=devices.map(d=>{
+    const ip=lsGet(ipKey(d.id),'')||(rawMap[d.id]&&rawMap[d.id].ip?rawMap[d.id].ip:'');
+    return `<div class="ditem">
+      <div style="min-width:0;flex:1">
+        <div><b>${esc(getBoardLabel(d))}</b></div>
+        <div class="bs">ID: ${esc(d.id)} &middot; IP: <b>${ip?esc(ip):'Not saved yet'}</b></div>
+      </div>
+      <div class="row">
+        <button class="btn" style="padding:6px 9px" onclick="editBoardIp('${esc(d.id)}')">IP</button>
+        ${ip?`<button class="btn btn-p" style="padding:6px 11px;font-size:12px" onclick="goLocalUrl('http://${esc(ip)}/')">Open</button>`:''}
+      </div>
+    </div>`;
+  }).join('')||'<div class="bs">Add switchboards first to list their Local IPs here.</div>';
+}
+
+function editBoardIp(id){
+  const cur=lsGet(ipKey(id),'')||(rawMap[id]&&rawMap[id].ip?rawMap[id].ip:'');
+  const v=prompt('Local IP for board '+id+' (e.g. 192.168.1.2):',cur||'192.168.1.');
+  if(v===null)return;
+  const clean=v.trim().replace(/^https?:\/\//i,'').replace(/\/.*$/,'');
+  if(clean){lsSet(ipKey(id),clean);lsSet('ssp_last_ip',clean);syncNativeConfig();}
+  renderLocalHub();
+  renderDevList();
+  if(connMode==='local')pollLocalAll();
 }
 
 function goLocalUrl(u){
@@ -417,6 +568,7 @@ function goLocalAddr(){
   if(!a)a='smartswitch.local';
   if(activeId)lsSet(ipKey(activeId),a);
   lsSet('ssp_last_ip',a);
+  syncNativeConfig();
   goLocalUrl('http://'+a+'/');
 }
 
@@ -443,6 +595,7 @@ function saveCreds(){
   const user=document.getElementById('cUser').value.trim();
   const pass=document.getElementById('cPass').value;
   lsSet('ssp_cloud',{host,port,user,pass,devId:activeId,activeId,devices});
+  syncNativeConfig();
 }
 
 function normalizeOrder(arr,count){
@@ -564,7 +717,17 @@ function restoreLocalToDevice(){
 
 function loadSaved(){
   try{
-    const c=lsGet('ssp_cloud',null);
+    let c=lsGet('ssp_cloud',null);
+    if((!c||!c.devices||!c.devices.length)&&window.VajraAndroid&&window.VajraAndroid.getAppConfig){
+      try{
+        const nc=JSON.parse(window.VajraAndroid.getAppConfig()||'null');
+        if(nc&&Array.isArray(nc.devices)&&nc.devices.length){
+          c=Object.assign({},c||{},{devices:nc.devices,activeId:nc.activeId});
+          if(nc.ips)Object.keys(nc.ips).forEach(k=>lsSet(ipKey(k),nc.ips[k]));
+          if(nc.localPin)localPin=nc.localPin;
+        }
+      }catch(e){}
+    }
     if(c){
       document.getElementById('cHost').value=c.host||DEFAULT_HOST;
       document.getElementById('cPort').value=c.port||DEFAULT_PORT;
@@ -578,7 +741,12 @@ function loadSaved(){
       activeId=(c.activeId||c.devId||(devices[0]?devices[0].id:'')).toUpperCase();
       if(activeId&&!devices.some(d=>d.id===activeId))devices.unshift({id:activeId,label:''});
       document.getElementById('cDevId').value=activeId;
+      syncNativeConfig();
+      const startLocal=location.search.includes('mode=local')||location.protocol==='file:';
+      if(startLocal&&hasNativeLocal()){setMode('local');return;}
       if(c.user && activeId) connectCloud();
+    }else if((location.search.includes('mode=local')||location.protocol==='file:')&&hasNativeLocal()){
+      setMode('local');
     }
   }catch(e){}
 }
@@ -616,6 +784,7 @@ function connectCloud(){
   });
 
   client.on('message',(topic,msg)=>{
+    if(connMode==='local')return;
     const parts=topic.split('/');
     if(parts.length!==3||parts[0]!=='ssp')return;
     const tid=parts[1].toUpperCase();
@@ -632,9 +801,7 @@ function connectCloud(){
         if(rawMap[tid]&&rawMap[tid].ip){
           lsSet(ipKey(tid),rawMap[tid].ip);
           lsSet('ssp_last_ip',rawMap[tid].ip);
-          if(window.VajraAndroid&&window.VajraAndroid.saveLocalIp){
-            try{window.VajraAndroid.saveLocalIp(tid,rawMap[tid].ip);}catch(e){}
-          }
+          syncNativeConfig();
         }
         if(tid===activeId){
           buildEffectiveState();
@@ -645,11 +812,17 @@ function connectCloud(){
     }
   });
 
-  client.on('error',()=>{setPill('err','Login Failed');toast('Invalid Username, Password, or Connection');});
-  client.on('offline',()=>{setPill('err','Reconnecting');});
+  client.on('error',()=>{if(connMode==='cloud'){setPill('err','Login Failed');toast('Invalid Username, Password, or Connection');}});
+  client.on('offline',()=>{if(connMode==='cloud')setPill('err','Reconnecting');});
 }
 
 function updateStatusPill(){
+  if(connMode==='local'){
+    if(onlineMap[activeId])setPill('on','Local Live');
+    else if(onlineMap[activeId]===false)setPill('err','Local Offline');
+    else setPill('warn','Local...');
+    return;
+  }
   if(!client||!client.connected){setPill('err','Reconnecting');return;}
   if(onlineMap[activeId])setPill('on','Online');
   else if(onlineMap[activeId]===false)setPill('err','Board Offline');
@@ -665,7 +838,8 @@ function switchBoard(id){
   saveCreds();
   buildEffectiveState();
   updateStatusPill();
-  if(!rawMap[activeId])sendCmd('SYNC',activeId);
+  if(connMode==='local')pollLocalBoard(activeId);
+  else if(!rawMap[activeId])sendCmd('SYNC',activeId);
   render();
 }
 
@@ -679,12 +853,14 @@ function renderDevList(){
   document.getElementById('devList').innerHTML=devices.map(d=>{
     const onl=onlineMap[d.id];
     const isAct=d.id===activeId;
+    const ip=lsGet(ipKey(d.id),'')||(rawMap[d.id]&&rawMap[d.id].ip?rawMap[d.id].ip:'');
     return `<div class="ditem">
       <div style="min-width:0;cursor:pointer;flex:1" onclick="switchBoard('${esc(d.id)}');cMod('dMod')">
         <div class="row" style="gap:6px"><span class="dot ${onl?'on':(onl===false?'err':'warn')}"></span><b>${esc(getBoardLabel(d))}</b>${isAct?'<span class="pos-b" style="font-size:10px;padding:1px 7px">Active</span>':''}</div>
-        <div class="bs">Device ID: <b>${esc(d.id)}</b></div>
+        <div class="bs">ID: <b>${esc(d.id)}</b> &middot; IP: <b>${ip?esc(ip):'Auto'}</b></div>
       </div>
       <div class="row">
+        <button class="btn" style="padding:6px 8px;font-size:11.5px" onclick="editBoardIp('${esc(d.id)}')" title="Local IP">IP</button>
         <button class="btn" style="padding:6px 9px" onclick="renameBoard('${esc(d.id)}')" title="Rename Board">&#9998;</button>
         ${devices.length>1?`<button class="btn btn-r" style="padding:6px 9px" onclick="removeBoard('${esc(d.id)}')" title="Remove">&times;</button>`:''}
       </div>
@@ -778,10 +954,41 @@ function importBackup(inp){
   rd.readAsText(f);
 }
 
+async function sendLocalCmd(payload,tid){
+  const ip=lsGet(ipKey(tid),'')||(rawMap[tid]&&rawMap[tid].ip?rawMap[tid].ip:'');
+  if(!ip){toast('Local IP unknown — tap Scan Boards');return;}
+  const parts=payload.split('|'),op=parts[0];
+  let path='/api/state',method='GET',params=null;
+  if(op==='SYNC'){path='/api/state';method='GET';}
+  else if(op==='SET'){path='/api/set';method='POST';params={id:parts[1],state:parts[2]};}
+  else if(op==='TOG'){path='/api/toggle';method='POST';params={id:parts[1]};}
+  else if(op==='ALL'){path='/api/all';method='POST';params=parts[2]?{state:parts[1],room:parts[2]}:{state:parts[1]};}
+  else if(op==='SCN'){path='/api/scene';method='POST';params={id:parts[1]};}
+  else if(op==='TMR'){path='/api/timer';method='POST';params={id:parts[1],sec:parts[2]};}
+  else if(op==='EDIT'){path='/api/relay/edit';method='POST';params={pin:localPin,id:parts[1],name:parts[2],room:parts[3],icon:parts[4],pwr:2,lock:parts[5]};}
+  else if(op==='ORD'){path='/api/order';method='POST';params={pin:localPin,ord:parts[1]};}
+  else if(op==='HID'){path='/api/hide';method='POST';params={pin:localPin,hid:parts[1]};}
+  else return;
+  localBusy=true;
+  const body=params?new URLSearchParams(params).toString():'';
+  const res=await nativeHttp(method,'http://'+ip+path,body);
+  localBusy=false;
+  if(res.ok&&res.body){
+    try{
+      const data=JSON.parse(res.body);
+      if(data.relays){rawMap[tid]=data;onlineMap[tid]=true;if(tid===activeId){buildEffectiveState();updateStatusPill();}render();}
+    }catch(e){}
+  }else{
+    toast('Board unreachable on Local Wi-Fi ('+ip+')');
+  }
+}
+
 function sendCmd(payload,targetId){
   const tid=targetId||activeId;
-  if(!client||!client.connected||!tid){toast('Not connected');return;}
+  if(!tid)return;
   if(navigator.vibrate)navigator.vibrate(14);
+  if(connMode==='local'&&hasNativeLocal()){sendLocalCmd(payload,tid);return;}
+  if(!client||!client.connected){toast('Not connected');return;}
   client.publish(`ssp/${tid}/cmd`,payload);
 }
 
