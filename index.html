@@ -209,7 +209,10 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
       <div class="hero">
         <div class="hero-top">
           <div><span class="hnum" id="aCnt">0</span> <span style="font-size:13px;color:var(--mut)">of <b id="tCnt">16</b> switches ON</span></div>
-          <div class="bs" id="metaInfo">Connected</div>
+          <div class="row" style="gap:6px">
+            <button class="btn" id="sndBtn" style="padding:5px 10px;font-size:11.5px;border-radius:99px" onclick="cycleSound()" title="Change Switch Sound">&#128167; Water</button>
+            <div class="bs" id="metaInfo">Connected</div>
+          </div>
         </div>
         <div class="bar"><div class="bar-f" id="aBar" style="width:0%"></div></div>
         <div class="row" style="justify-content:space-between">
@@ -220,10 +223,10 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
             <button class="btn btn-w" id="arrBtn" onclick="toggleArrange()">&#8645; Arrange</button>
           </div>
           <div class="row">
-            <button class="btn" onclick="sendCmd('SCN|1')">&#9728; Morning</button>
-            <button class="btn" onclick="sendCmd('SCN|2')">&#127916; Movie</button>
-            <button class="btn" onclick="sendCmd('SCN|3')">&#127769; Night</button>
-            <button class="btn" onclick="sendCmd('SCN|4')">&#128737; Away</button>
+            <button class="btn" onclick="playSwSound(true);sendCmd('SCN|1')">&#9728; Morning</button>
+            <button class="btn" onclick="playSwSound(true);sendCmd('SCN|2')">&#127916; Movie</button>
+            <button class="btn" onclick="playSwSound(false);sendCmd('SCN|3')">&#127769; Night</button>
+            <button class="btn" onclick="playSwSound(false);sendCmd('SCN|4')">&#128737; Away</button>
           </div>
         </div>
       </div>
@@ -314,6 +317,13 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
       <button class="btn btn-p" style="flex:1;justify-content:center" onclick="addDevice()">+ Add Switchboard</button>
     </div>
     <div class="sep"></div>
+    <h4 style="font-size:13.5px;margin-bottom:6px">Switch Sound Effect</h4>
+    <div class="row" id="sndPick" style="margin-bottom:4px">
+      <button class="btn" data-snd="water" onclick="setSoundMode('water')">&#128167; Water Drop</button>
+      <button class="btn" data-snd="click" onclick="setSoundMode('click')">&#128280; Switch Click</button>
+      <button class="btn" data-snd="off" onclick="setSoundMode('off')">&#128263; Mute</button>
+    </div>
+    <div class="sep"></div>
     <h4 style="font-size:13.5px;margin-bottom:4px">Backup &amp; Restore Names / Order</h4>
     <p class="bs" style="margin-bottom:10px">Save switch names &amp; order for the current board so you can restore them anytime after a reset or firmware update.</p>
     <div class="row">
@@ -354,6 +364,89 @@ let client=null,rawMap={},onlineMap={},devices=[],activeId='',rawS=null,S=null;
 let connMode='cloud',localPollTimer=null,localBusy=false,httpSeq=1,httpCbs={},localPin='1234';
 let curRoom='All',tmrId=0,edId=0,arrangeMode=false,draftOrd=[],draftHid=new Set(),dragSrcIdx=-1;
 let lpTimer=null,lpFired=false,lpX=0,lpY=0,dismissedRestore={},restoring=false;
+let sndMode=(function(){try{return localStorage.getItem('ssp_snd')||'water';}catch(e){return 'water';}})(),audioCtx=null;
+
+function getAC(){
+  if(!audioCtx){const C=window.AudioContext||window.webkitAudioContext;if(C)audioCtx=new C();}
+  if(audioCtx&&audioCtx.state==='suspended'){try{audioCtx.resume();}catch(e){}}
+  return audioCtx;
+}
+
+function playSwSound(isOn){
+  if(sndMode==='off')return;
+  try{
+    const ac=getAC();if(!ac)return;
+    const t=ac.currentTime;
+    if(sndMode==='water'){
+      const o=ac.createOscillator(),g=ac.createGain();
+      o.type='sine';
+      if(isOn){
+        o.frequency.setValueAtTime(380,t);
+        o.frequency.exponentialRampToValueAtTime(980,t+0.075);
+        g.gain.setValueAtTime(0.001,t);
+        g.gain.linearRampToValueAtTime(0.28,t+0.012);
+        g.gain.exponentialRampToValueAtTime(0.001,t+0.11);
+      }else{
+        o.frequency.setValueAtTime(740,t);
+        o.frequency.exponentialRampToValueAtTime(290,t+0.075);
+        g.gain.setValueAtTime(0.001,t);
+        g.gain.linearRampToValueAtTime(0.24,t+0.01);
+        g.gain.exponentialRampToValueAtTime(0.001,t+0.095);
+      }
+      o.connect(g);g.connect(ac.destination);
+      o.start(t);o.stop(t+0.12);
+      const o2=ac.createOscillator(),g2=ac.createGain();
+      o2.type='triangle';
+      o2.frequency.setValueAtTime(isOn?760:520,t);
+      o2.frequency.exponentialRampToValueAtTime(isOn?1560:240,t+0.065);
+      g2.gain.setValueAtTime(0.001,t);
+      g2.gain.linearRampToValueAtTime(0.08,t+0.01);
+      g2.gain.exponentialRampToValueAtTime(0.001,t+0.08);
+      o2.connect(g2);g2.connect(ac.destination);
+      o2.start(t);o2.stop(t+0.09);
+    }else if(sndMode==='click'){
+      const len=Math.floor(ac.sampleRate*0.022);
+      const buf=ac.createBuffer(1,len,ac.sampleRate);
+      const ch=buf.getChannelData(0);
+      for(let i=0;i<len;i++)ch[i]=(Math.random()*2-1)*Math.exp(-i/(len*0.28));
+      const src=ac.createBufferSource();src.buffer=buf;
+      const flt=ac.createBiquadFilter();flt.type='bandpass';flt.frequency.value=isOn?2400:1450;flt.Q.value=1.8;
+      const ng=ac.createGain();ng.gain.setValueAtTime(isOn?0.42:0.35,t);ng.gain.exponentialRampToValueAtTime(0.001,t+0.024);
+      src.connect(flt);flt.connect(ng);ng.connect(ac.destination);
+      src.start(t);
+      const body=ac.createOscillator(),bg=ac.createGain();
+      body.type='triangle';
+      body.frequency.setValueAtTime(isOn?1450:920,t);
+      body.frequency.exponentialRampToValueAtTime(isOn?320:180,t+0.028);
+      bg.gain.setValueAtTime(0.22,t);bg.gain.exponentialRampToValueAtTime(0.001,t+0.032);
+      body.connect(bg);bg.connect(ac.destination);
+      body.start(t);body.stop(t+0.035);
+    }
+  }catch(e){}
+}
+
+function updateSoundUi(){
+  const b=document.getElementById('sndBtn');
+  if(b){
+    b.innerHTML=sndMode==='water'?'&#128167; Water':(sndMode==='click'?'&#128280; Click':'&#128263; Mute');
+  }
+  document.querySelectorAll('#sndPick button').forEach(x=>{
+    x.className=(x.getAttribute('data-snd')===sndMode)?'btn btn-p':'btn';
+  });
+}
+
+function setSoundMode(m){
+  sndMode=m;
+  try{localStorage.setItem('ssp_snd',m);}catch(e){}
+  updateSoundUi();
+  if(m!=='off')playSwSound(true);
+  toast(m==='water'?'Sound: Water Drop':(m==='click'?'Sound: Switch Click':'Sound: Muted'));
+}
+
+function cycleSound(){
+  const next=sndMode==='water'?'click':(sndMode==='click'?'off':'water');
+  setSoundMode(next);
+}
 
 function toast(m){const e=document.getElementById('toast');e.textContent=m;e.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>e.classList.remove('show'),2700);}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -845,6 +938,7 @@ function switchBoard(id){
 
 function oDevices(){
   renderDevList();
+  updateSoundUi();
   document.getElementById('manRestBtn').style.display=(activeId&&(lsGet(metaKey(activeId),null)||lsGet(ordKey(activeId),null)))?'inline-flex':'none';
   document.getElementById('dMod').classList.add('open');
 }
@@ -1024,13 +1118,14 @@ function togRel(id){
     const rawR=rawS.relays.find(x=>x.id===id);
     if(rawR)rawR.st=!r.st;
     r.st=!r.st;
+    playSwSound(r.st);
     render();
     sendCmd(`SET|${id}|${r.st?1:0}`);
   }
 }
 
-function cmdAll(st){if(!st&&!confirm('Turn OFF all unlocked switches on this board?'))return;sendCmd(`ALL|${st}`);}
-function cmdRoomOff(){sendCmd(`ALL|0|${curRoom}`);}
+function cmdAll(st){if(!st&&!confirm('Turn OFF all unlocked switches on this board?'))return;playSwSound(!!st);sendCmd(`ALL|${st}`);}
+function cmdRoomOff(){playSwSound(false);sendCmd(`ALL|0|${curRoom}`);}
 function oTmr(id){
   const r=getRelay(id);
   if(!r)return;
@@ -1211,6 +1306,7 @@ function render(){
   document.getElementById('dTitle').textContent=(curDev&&curDev.label)?curDev.label:(S.dev||'Smart Home');
   document.title=S.brand||'Vajra SmartSwitch';
 
+  updateSoundUi();
   const hidSet=getHiddenSet();
   const ord=getActiveOrder();
   const byId=new Map(S.relays.map(r=>[r.id,r]));
