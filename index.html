@@ -62,6 +62,10 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
 .rec-bar.show{display:flex}
 .loc-bar{display:none;margin:10px 0 0;padding:10px 14px;border-radius:14px;background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.4);align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
 .loc-bar.show{display:flex}
+.off-bar{display:none;margin:10px 0 0;padding:11px 14px;border-radius:14px;background:rgba(239,68,68,.13);border:1px solid rgba(239,68,68,.42);align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.off-bar.show{display:flex}
+.board-off .grid,.board-off .hero-acts{opacity:.38;filter:grayscale(.75);pointer-events:none;user-select:none;transition:opacity .25s,filter .25s}
+.board-off .grid .card{cursor:not-allowed}
 .hero{margin:12px 0;padding:16px;border-radius:20px;background:var(--card);border:1px solid var(--bdr);display:grid;gap:12px}
 .hero-top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
 .hnum{font-size:28px;font-weight:800;color:var(--acc)}
@@ -195,6 +199,17 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
       </div>
     </div>
 
+    <!-- Offline Warning Strip (Locks switches until board comes back Online) -->
+    <div class="off-bar" id="offBar">
+      <div>
+        <div style="font-weight:700;font-size:13px;color:var(--red)">&#9888; Switchboard Offline</div>
+        <div class="bs">Switches are disabled until this board reconnects online.</div>
+      </div>
+      <div class="row">
+        <button class="btn btn-r" onclick="retryActiveBoard()">&#8635; Retry</button>
+      </div>
+    </div>
+
     <div id="waitBox" class="wait-box" style="display:none">
       <div style="font-size:24px;margin-bottom:8px">&#128225;</div>
       <div style="font-weight:700;margin-bottom:4px" id="waitTitle">Waiting for Switchboard...</div>
@@ -215,7 +230,7 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
           </div>
         </div>
         <div class="bar"><div class="bar-f" id="aBar" style="width:0%"></div></div>
-        <div class="row" style="justify-content:space-between">
+        <div class="row hero-acts" style="justify-content:space-between">
           <div class="row">
             <button class="btn btn-r" onclick="cmdAll(0)">All OFF</button>
             <button class="btn btn-g" onclick="cmdAll(1)">All ON</button>
@@ -889,12 +904,12 @@ function connectCloud(){
     const txt=msg.toString();
     if(kind==='online'){
       onlineMap[tid]=(txt==='1');
-      if(tid===activeId)updateStatusPill();
-      renderDevBar();
+      if(tid===activeId){updateStatusPill();render();}
+      else{renderDevBar();}
     }else if(kind==='state'){
       try{
         rawMap[tid]=JSON.parse(txt);
-        onlineMap[tid]=true;
+        if(onlineMap[tid]===undefined)onlineMap[tid]=true;
         if(rawMap[tid]&&rawMap[tid].ip){
           lsSet(ipKey(tid),rawMap[tid].ip);
           lsSet('ssp_last_ip',rawMap[tid].ip);
@@ -910,7 +925,20 @@ function connectCloud(){
   });
 
   client.on('error',()=>{if(connMode==='cloud'){setPill('err','Login Failed');toast('Invalid Username, Password, or Connection');}});
-  client.on('offline',()=>{if(connMode==='cloud')setPill('err','Reconnecting');});
+  client.on('offline',()=>{if(connMode==='cloud'){setPill('err','Reconnecting');render();}});
+}
+
+function isBoardOnline(id){
+  const tid=id||activeId;
+  if(!tid)return false;
+  if(connMode==='local')return onlineMap[tid]===true;
+  return !!(client&&client.connected&&onlineMap[tid]===true);
+}
+
+function retryActiveBoard(){
+  if(connMode==='local'){pollLocalAll();toast('Checking local switchboard...');return;}
+  if(client&&client.connected){client.publish(`ssp/${activeId}/cmd`,'SYNC');toast('Checking board status...');}
+  else{connectCloud();}
 }
 
 function updateStatusPill(){
@@ -1116,6 +1144,7 @@ function cancelLP(){clearTimeout(lpTimer);lpTimer=null;}
 
 function togRel(id){
   if(!S)return;
+  if(!isBoardOnline()){toast('Switchboard is Offline');return;}
   const r=getRelay(id);
   if(r&&r.lk){toast('Switch is Child-Locked');return;}
   if(r){
@@ -1128,9 +1157,10 @@ function togRel(id){
   }
 }
 
-function cmdAll(st){if(!st&&!confirm('Turn OFF all unlocked switches on this board?'))return;playSwSound(!!st);sendCmd(`ALL|${st}`);}
-function cmdRoomOff(){playSwSound(false);sendCmd(`ALL|0|${curRoom}`);}
+function cmdAll(st){if(!isBoardOnline()){toast('Switchboard is Offline');return;}if(!st&&!confirm('Turn OFF all unlocked switches on this board?'))return;playSwSound(!!st);sendCmd(`ALL|${st}`);}
+function cmdRoomOff(){if(!isBoardOnline()){toast('Switchboard is Offline');return;}playSwSound(false);sendCmd(`ALL|0|${curRoom}`);}
 function oTmr(id){
+  if(!isBoardOnline()){toast('Switchboard is Offline');return;}
   const r=getRelay(id);
   if(!r)return;
   tmrId=id;
@@ -1297,6 +1327,7 @@ function render(){
   document.getElementById('recBar').className='rec-bar'+(shouldShowRestoreBanner(activeId)?' show':'');
 
   if(!S){
+    document.getElementById('offBar').className='off-bar';
     document.getElementById('waitBox').style.display='block';
     document.getElementById('boardContent').style.display='none';
     document.getElementById('waitTitle').textContent='Connecting to '+getBoardLabel(curDev)+'...';
@@ -1304,8 +1335,12 @@ function render(){
     return;
   }
 
+  const onlineNow=isBoardOnline(activeId);
+  document.getElementById('offBar').className='off-bar'+(!onlineNow?' show':'');
+  const bc=document.getElementById('boardContent');
   document.getElementById('waitBox').style.display='none';
-  document.getElementById('boardContent').style.display='block';
+  bc.style.display='block';
+  bc.className=onlineNow?'':'board-off';
   document.getElementById('bTitle').textContent=S.brand||'Vajra SmartSwitch';
   document.getElementById('dTitle').textContent=(curDev&&curDev.label)?curDev.label:(S.dev||'Smart Home');
   document.title=S.brand||'Vajra SmartSwitch';
