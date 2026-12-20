@@ -106,6 +106,8 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
 .cname{font-weight:700;font-size:14px;margin-top:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .csub{font-size:11px;color:var(--mut);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ttag{display:inline-block;margin-top:4px;font-size:10.5px;font-weight:700;color:var(--warm);background:rgba(245,158,11,.15);padding:2px 7px;border-radius:99px}
+.stag{display:inline-block;margin-top:4px;margin-left:4px;font-size:10.5px;font-weight:700;color:var(--acc);background:rgba(56,189,248,.14);padding:2px 7px;border-radius:99px}
+.sbdg{display:inline-block;padding:2px 7px;border-radius:99px;font-size:10.5px;font-weight:800}.sbdg.on{background:rgba(16,185,129,.16);color:var(--grn)}.sbdg.off{background:rgba(239,68,68,.16);color:var(--red)}
 .cfoot{display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:6px}
 .ch{font-size:10.5px;color:var(--mut);font-weight:600}
 .sw{width:40px;height:22px;border-radius:99px;background:var(--bg2);border:1px solid var(--bdr);position:relative;transition:.2s;flex-shrink:0}
@@ -265,10 +267,29 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
   </section>
 </main>
 
-<!-- Timer Modal -->
+<!-- Timer & 24-Hour Daily Schedule Modal -->
 <div class="modbg" id="tMod" onclick="if(event.target===this)cMod('tMod')">
   <div class="mod">
-    <div class="mhead"><h3 id="tTitle">Auto-OFF Timer</h3><button class="ibtn" onclick="cMod('tMod')">&times;</button></div>
+    <div class="mhead"><h3 id="tTitle">Timer &amp; 24h Schedule</h3><button class="ibtn" onclick="cMod('tMod')">&times;</button></div>
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <strong style="font-size:13px">Daily 24h Schedules (ON / OFF)</strong>
+      <span class="bs" id="tClk">--:--</span>
+    </div>
+    <div class="fgrid" style="gap:8px;margin-bottom:8px">
+      <div class="row" style="gap:6px;flex-wrap:nowrap">
+        <select class="sel" id="tsAct" style="flex:1.15"><option value="1">Turn ON</option><option value="0">Turn OFF</option></select>
+        <select class="sel" id="tsH" style="flex:.8" title="Hour (00-23)"></select>
+        <span style="font-weight:800">:</span>
+        <select class="sel" id="tsM" style="flex:.8" title="Minute (00-59)"></select>
+      </div>
+      <div class="row" style="gap:6px;flex-wrap:nowrap">
+        <input class="inp" id="tsLbl" maxlength="20" placeholder="Optional label (e.g. Morning)" style="flex:1">
+        <button class="btn btn-p" onclick="addSwSched()">+ Add</button>
+      </div>
+    </div>
+    <div class="list" id="tSchedList" style="margin-top:6px"></div>
+    <div class="sep"></div>
+    <div style="font-weight:700;font-size:13px;margin-bottom:8px">Quick Auto-OFF Countdown</div>
     <div class="row" style="margin-bottom:10px">
       <button class="btn" onclick="setTmr(5)">5m</button><button class="btn" onclick="setTmr(15)">15m</button>
       <button class="btn" onclick="setTmr(30)">30m</button><button class="btn" onclick="setTmr(60)">1h</button>
@@ -911,7 +932,7 @@ function connectCloud(){
       try{
         const next=JSON.parse(txt);
         const prev=rawMap[tid];
-        const isLiveChange=prev&&(prev.up!==next.up||prev.time!==next.time||prev.rssi!==next.rssi||JSON.stringify(prev.relays)!==JSON.stringify(next.relays));
+        const isLiveChange=prev&&(prev.up!==next.up||prev.time!==next.time||prev.rssi!==next.rssi||JSON.stringify(prev.relays)!==JSON.stringify(next.relays)||JSON.stringify(prev.scheds)!==JSON.stringify(next.scheds));
         const isSyncReply=syncAt[tid]&&(Date.now()-syncAt[tid]<6000)&&(Date.now()-syncAt[tid]>120);
         rawMap[tid]=next;
         if(onlineMap[tid]===undefined||isLiveChange||isSyncReply)onlineMap[tid]=true;
@@ -1099,6 +1120,9 @@ async function sendLocalCmd(payload,tid){
   else if(op==='EDIT'){path='/api/relay/edit';method='POST';params={pin:localPin,id:parts[1],name:parts[2],room:parts[3],icon:parts[4],pwr:2,lock:parts[5]};}
   else if(op==='ORD'){path='/api/order';method='POST';params={pin:localPin,ord:parts[1]};}
   else if(op==='HID'){path='/api/hide';method='POST';params={pin:localPin,hid:parts[1]};}
+  else if(op==='SCH_ADD'){path='/api/sched/add';method='POST';params={pin:localPin,ch:parts[1],act:parts[2],h:parts[3],m:parts[4],lbl:parts.slice(5).join(' ')};}
+  else if(op==='SCH_TOG'){path='/api/sched/tog';method='POST';params={pin:localPin,idx:parts[1]};}
+  else if(op==='SCH_DEL'){path='/api/sched/del';method='POST';params={pin:localPin,idx:parts[1]};}
   else return;
   localBusy=true;
   const body=params?new URLSearchParams(params).toString():'';
@@ -1164,13 +1188,71 @@ function togRel(id){
 
 function cmdAll(st){if(!isBoardOnline()){toast('Switchboard is Offline');return;}if(!st&&!confirm('Turn OFF all unlocked switches on this board?'))return;playSwSound(!!st);sendCmd(`ALL|${st}`);}
 function cmdRoomOff(){if(!isBoardOnline()){toast('Switchboard is Offline');return;}playSwSound(false);sendCmd(`ALL|0|${curRoom}`);}
+function init24hSels(){
+  const hs=Array.from({length:24},(_,i)=>`<option value="${i}">${String(i).padStart(2,'0')}</option>`).join('');
+  const ms=Array.from({length:60},(_,i)=>`<option value="${i}">${String(i).padStart(2,'0')}</option>`).join('');
+  const hEl=document.getElementById('tsH'),mEl=document.getElementById('tsM');
+  if(hEl&&!hEl.options.length){hEl.innerHTML=hs;hEl.value='18';}
+  if(mEl&&!mEl.options.length){mEl.innerHTML=ms;mEl.value='30';}
+}
+function schedTag(id){
+  if(!S||!Array.isArray(S.scheds))return '';
+  const a=S.scheds.filter(x=>x.en&&x.ch===id);
+  if(!a.length)return '';
+  if(a.length===1)return `<span class="stag">&#9200; ${String(a[0].h).padStart(2,'0')}:${String(a[0].m).padStart(2,'0')} ${a[0].act?'ON':'OFF'}</span>`;
+  return `<span class="stag">&#9200; ${a.length} daily</span>`;
+}
+function renderTmrScheds(){
+  const clk=document.getElementById('tClk');
+  if(clk)clk.textContent=S&&S.time?('Time: '+S.time.slice(-8,-3)+' (24h)'):'Syncing clock...';
+  const el=document.getElementById('tSchedList');
+  if(!el||!S)return;
+  const items=(S.scheds||[]).map((sc,i)=>({sc,i})).filter(x=>x.sc.ch===tmrId).sort((a,b)=>(a.sc.h*60+a.sc.m)-(b.sc.h*60+b.sc.m));
+  el.innerHTML=items.length?items.map(({sc,i})=>`
+    <div class="ditem">
+      <div style="min-width:0;flex:1">
+        <b style="font-variant-numeric:tabular-nums">${String(sc.h).padStart(2,'0')}:${String(sc.m).padStart(2,'0')}</b>
+        <span class="sbdg ${sc.act?'on':'off'}">${sc.act?'ON':'OFF'}</span>
+        ${sc.lbl?`<span class="bs" style="margin-left:5px">${esc(sc.lbl)}</span>`:''}
+      </div>
+      <div class="row" style="gap:8px;flex-wrap:nowrap">
+        <input type="checkbox" ${sc.en?'checked':''} onchange="togSwSched(${i})" style="width:18px;height:18px;cursor:pointer" title="Enable / Disable">
+        <button class="btn btn-r" style="padding:5px 9px;font-size:11.5px" onclick="delSwSched(${i})">Del</button>
+      </div>
+    </div>`).join(''):'<div class="bs" style="padding:4px 0">No daily 24h schedules for this switch yet. Add multiple ON / OFF times above.</div>';
+}
 function oTmr(id){
   if(!isBoardOnline()){toast('Switchboard is Offline');return;}
   const r=getRelay(id);
   if(!r)return;
   tmrId=id;
-  document.getElementById('tTitle').textContent='Timer: '+r.nm;
+  init24hSels();
+  document.getElementById('tTitle').textContent='Timer & Schedule: '+r.nm;
+  renderTmrScheds();
   document.getElementById('tMod').classList.add('open');
+}
+function addSwSched(){
+  if(!isBoardOnline()){toast('Switchboard is Offline');return;}
+  const act=parseInt(document.getElementById('tsAct').value)||0;
+  const h=parseInt(document.getElementById('tsH').value)||0;
+  const m=parseInt(document.getElementById('tsM').value)||0;
+  const lbl=(document.getElementById('tsLbl').value||'').replace(/\|/g,' ').trim().slice(0,20);
+  if(rawS&&Array.isArray(rawS.scheds)&&rawS.scheds.length>=48){toast('Maximum 48 schedules reached on this board');return;}
+  if(rawS){if(!Array.isArray(rawS.scheds))rawS.scheds=[];rawS.scheds.push({en:true,ch:tmrId,act:!!act,h,m,lbl});buildEffectiveState();render();}
+  document.getElementById('tsLbl').value='';
+  sendCmd(`SCH_ADD|${tmrId}|${act}|${h}|${m}|${lbl}`);
+  toast('Scheduled '+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+' '+(act?'ON':'OFF'));
+}
+function togSwSched(idx){
+  if(!isBoardOnline()){toast('Switchboard is Offline');return;}
+  if(rawS&&Array.isArray(rawS.scheds)&&rawS.scheds[idx]){rawS.scheds[idx].en=!rawS.scheds[idx].en;buildEffectiveState();render();}
+  sendCmd(`SCH_TOG|${idx}`);
+}
+function delSwSched(idx){
+  if(!isBoardOnline()){toast('Switchboard is Offline');return;}
+  if(rawS&&Array.isArray(rawS.scheds)&&rawS.scheds[idx]){rawS.scheds.splice(idx,1);buildEffectiveState();render();}
+  sendCmd(`SCH_DEL|${idx}`);
+  toast('Schedule deleted');
 }
 function cMod(id){document.getElementById(id||'tMod').classList.remove('open');}
 function setTmr(min){sendCmd(`TMR|${tmrId}|${min*60}`);toast(min>0?'Auto-OFF in '+min+' min':'Timer cancelled');cMod('tMod');}
@@ -1420,11 +1502,12 @@ function render(){
       <div>
         <div class="cname">${esc(r.nm)}</div>
         <div class="csub">${esc(r.rm)}</div>
-        ${r.tm>0?`<span class="ttag">OFF ${fmtT(r.tm)}</span>`:''}
+        ${r.tm>0?`<span class="ttag">OFF ${fmtT(r.tm)}</span>`:''}${schedTag(r.id)}
       </div>
       <div class="cfoot"><span class="ch">Switch ${r.id+1}</span><div class="sw"></div></div>
     </div>`;
   }).join('');
+  if(document.getElementById('tMod').classList.contains('open'))renderTmrScheds();
 }
 
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){
