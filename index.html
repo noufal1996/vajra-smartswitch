@@ -376,7 +376,7 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
 const DEFAULT_HOST='h721aba2.ala.asia-southeast1.emqxsl.com';
 const DEFAULT_PORT=8084;
 const ICO={bulb:'&#128161;',fan:'&#127744;',ac:'&#10052;',tv:'&#128250;',lamp:'&#128294;',strip:'&#10024;',plug:'&#128268;',heater:'&#128293;',motor:'&#128167;'};
-let client=null,rawMap={},onlineMap={},devices=[],activeId='',rawS=null,S=null;
+let client=null,rawMap={},onlineMap={},syncAt={},devices=[],activeId='',rawS=null,S=null;
 let connMode='cloud',localPollTimer=null,localBusy=false,httpSeq=1,httpCbs={},localPin='1234';
 let curRoom='All',tmrId=0,edId=0,arrangeMode=false,draftOrd=[],draftHid=new Set(),dragSrcIdx=-1;
 let lpTimer=null,lpFired=false,lpX=0,lpY=0,dismissedRestore={},restoring=false;
@@ -867,7 +867,8 @@ function subscribeDevice(id){
   if(!client||!client.connected||!id)return;
   client.subscribe(`ssp/${id}/state`);
   client.subscribe(`ssp/${id}/online`);
-  client.publish(`ssp/${id}/cmd`,'SYNC');
+  syncAt[id]=Date.now();
+  setTimeout(()=>{if(client&&client.connected){syncAt[id]=Date.now();client.publish(`ssp/${id}/cmd`,'SYNC');}},350);
 }
 
 function connectCloud(){
@@ -908,8 +909,12 @@ function connectCloud(){
       else{renderDevBar();}
     }else if(kind==='state'){
       try{
-        rawMap[tid]=JSON.parse(txt);
-        if(onlineMap[tid]===undefined)onlineMap[tid]=true;
+        const next=JSON.parse(txt);
+        const prev=rawMap[tid];
+        const isLiveChange=prev&&(prev.up!==next.up||prev.time!==next.time||prev.rssi!==next.rssi||JSON.stringify(prev.relays)!==JSON.stringify(next.relays));
+        const isSyncReply=syncAt[tid]&&(Date.now()-syncAt[tid]<6000)&&(Date.now()-syncAt[tid]>120);
+        rawMap[tid]=next;
+        if(onlineMap[tid]===undefined||isLiveChange||isSyncReply)onlineMap[tid]=true;
         if(rawMap[tid]&&rawMap[tid].ip){
           lsSet(ipKey(tid),rawMap[tid].ip);
           lsSet('ssp_last_ip',rawMap[tid].ip);
@@ -937,7 +942,7 @@ function isBoardOnline(id){
 
 function retryActiveBoard(){
   if(connMode==='local'){pollLocalAll();toast('Checking local switchboard...');return;}
-  if(client&&client.connected){client.publish(`ssp/${activeId}/cmd`,'SYNC');toast('Checking board status...');}
+  if(client&&client.connected){syncAt[activeId]=Date.now();client.publish(`ssp/${activeId}/cmd`,'SYNC');toast('Checking board status...');}
   else{connectCloud();}
 }
 
