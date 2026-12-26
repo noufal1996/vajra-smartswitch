@@ -58,6 +58,20 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
 .dev-tab.act .cnt{background:rgba(56,189,248,.22);color:var(--acc)}
 .dev-add{flex:0 0 auto;display:inline-flex;align-items:center;gap:5px;padding:8px 12px;border-radius:13px;background:transparent;border:1px dashed var(--bdr);font-size:12px;font-weight:700;color:var(--acc);cursor:pointer}
 .dev-add:hover{border-color:var(--acc);background:rgba(56,189,248,.08)}
+.swipe-dots{display:none;justify-content:center;align-items:center;gap:6px;padding:6px 0 2px}
+.swipe-dots.show{display:flex}
+.sdot{width:6px;height:6px;border-radius:99px;background:var(--bdr);transition:width .22s,background .22s;cursor:pointer;border:none;padding:0}
+.sdot.act{width:20px;background:linear-gradient(90deg,var(--acc),var(--acc2))}
+#dashView{overflow-x:clip;touch-action:pan-y}
+@keyframes slideInR{from{opacity:.45;transform:translateX(44px)}to{opacity:1;transform:translateX(0)}}
+@keyframes slideInL{from{opacity:.45;transform:translateX(-44px)}to{opacity:1;transform:translateX(0)}}
+.anim-r{animation:slideInR .22s cubic-bezier(.22,1,.36,1)}
+.anim-l{animation:slideInL .22s cubic-bezier(.22,1,.36,1)}
+.tri{display:inline-flex;background:var(--card);border:1px solid var(--bdr);border-radius:9px;padding:2px;gap:2px;flex-shrink:0}
+.tri button{border:none;background:transparent;color:var(--mut);padding:5px 9px;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer}
+.tri button.t-sk{background:var(--bg2);color:var(--txt)}
+.tri button.t-off{background:rgba(239,68,68,.22);color:var(--red)}
+.tri button.t-on{background:rgba(16,185,129,.22);color:var(--grn)}
 .rec-bar{display:none;margin:12px 0 0;padding:12px 14px;border-radius:16px;background:rgba(245,158,11,.13);border:1px solid rgba(245,158,11,.45);align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
 .rec-bar.show{display:flex}
 .loc-bar{display:none;margin:10px 0 0;padding:10px 14px;border-radius:14px;background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.4);align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
@@ -176,6 +190,7 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
   <section id="dashView" style="display:none">
     <!-- Multi-Switchboard Selector Strip -->
     <div class="dev-bar" id="devBar"></div>
+    <div class="swipe-dots" id="swipeDots"></div>
 
     <!-- Unified Local Wi-Fi Mode Bar (Active in Native App Local Mode) -->
     <div class="loc-bar" id="locBar">
@@ -239,12 +254,7 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
             <button class="btn" id="rmOffBtn" style="display:none" onclick="cmdRoomOff()">Room OFF</button>
             <button class="btn btn-w" id="arrBtn" onclick="toggleArrange()">&#8645; Arrange</button>
           </div>
-          <div class="row">
-            <button class="btn" onclick="playSwSound(true);sendCmd('SCN|1')">&#9728; Morning</button>
-            <button class="btn" onclick="playSwSound(true);sendCmd('SCN|2')">&#127916; Movie</button>
-            <button class="btn" onclick="playSwSound(false);sendCmd('SCN|3')">&#127769; Night</button>
-            <button class="btn" onclick="playSwSound(false);sendCmd('SCN|4')">&#128737; Away</button>
-          </div>
+          <div class="row" id="sceneRow"></div>
         </div>
       </div>
 
@@ -266,6 +276,52 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
     </div>
   </section>
 </main>
+
+<!-- Custom Scenes Manager & Editor Modal -->
+<div class="modbg" id="scMod" onclick="if(event.target===this)cMod('scMod')">
+  <div class="mod">
+    <div class="mhead"><h3 id="scModTitle">Custom Scenes</h3><button class="ibtn" onclick="cMod('scMod')">&times;</button></div>
+    <div id="scListPane">
+      <p class="pdesc" style="margin-bottom:10px">Pick which switches turn ON or OFF together with a single tap.</p>
+      <div class="row" style="margin-bottom:10px">
+        <button class="btn btn-p" style="flex:1;justify-content:center" onclick="oSceneEdit(-1)">+ Create New Scene</button>
+        <button class="btn" onclick="resetScenesDef()" title="Restore default 4 scenes">Reset</button>
+      </div>
+      <div class="list" id="scMgrList"></div>
+    </div>
+    <div id="scEditPane" style="display:none">
+      <div class="fgrid" style="gap:9px;margin-bottom:10px">
+        <div class="row" style="gap:8px;flex-wrap:nowrap">
+          <select class="sel" id="sceIcon" style="width:74px;flex:none;text-align:center;font-size:17px">
+            <option value="&#9728;">&#9728;</option>
+            <option value="&#127916;">&#127916;</option>
+            <option value="&#127769;">&#127769;</option>
+            <option value="&#128737;">&#128737;</option>
+            <option value="&#128161;">&#128161;</option>
+            <option value="&#127869;">&#127869;</option>
+            <option value="&#128250;">&#128250;</option>
+            <option value="&#127969;">&#127969;</option>
+            <option value="&#9889;">&#9889;</option>
+            <option value="&#128715;">&#128715;</option>
+            <option value="&#128719;">&#128719;</option>
+          </select>
+          <input class="inp" id="sceName" maxlength="20" placeholder="Scene name (e.g. Evening Lights)" style="flex:1">
+        </div>
+        <div class="row" style="gap:6px">
+          <button class="btn btn-g" style="padding:6px 9px;font-size:11.5px" onclick="sceneQuickFill('cur')">&#128203; Copy Current</button>
+          <button class="btn" style="padding:6px 9px;font-size:11.5px" onclick="sceneQuickFill('on')">All ON</button>
+          <button class="btn" style="padding:6px 9px;font-size:11.5px" onclick="sceneQuickFill('off')">All OFF</button>
+          <button class="btn" style="padding:6px 9px;font-size:11.5px" onclick="sceneQuickFill('skip')">Clear</button>
+        </div>
+      </div>
+      <div class="list" id="sceSwList" style="max-height:42vh;overflow-y:auto;padding-right:2px"></div>
+      <div class="row" style="justify-content:space-between;margin-top:14px">
+        <button class="btn" onclick="backToScList()">&larr; Back</button>
+        <button class="btn btn-p" onclick="saveSceneEdit()">&#10003; Save Scene</button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <!-- Timer & 24-Hour Daily Schedule Modal -->
 <div class="modbg" id="tMod" onclick="if(event.target===this)cMod('tMod')">
@@ -502,6 +558,196 @@ function ordKey(id){return 'ssp_ord_'+(id||activeId||'DEF');}
 function syncKey(id){return 'ssp_synced_'+(id||activeId||'DEF');}
 function ipKey(id){return 'ssp_ip_'+(id||activeId||'DEF');}
 function hidKey(id){return 'ssp_hid_'+(id||activeId||'DEF');}
+function scKey(id){return 'ssp_scenes_'+(id||activeId||'DEF');}
+
+const DEFAULT_SCENES=[
+  {name:'Morning',ico:'\u2600',builtin:1,sw:{}},
+  {name:'Movie',ico:'\ud83c\udfac',builtin:2,sw:{}},
+  {name:'Night',ico:'\ud83c\udf19',builtin:3,sw:{}},
+  {name:'Away',ico:'\ud83d\udee1',builtin:4,sw:{}}
+];
+let editScIdx=-1,draftScSw={};
+
+function getScenes(id){
+  const saved=lsGet(scKey(id),null);
+  if(Array.isArray(saved)&&saved.length)return saved;
+  return DEFAULT_SCENES.map(s=>({name:s.name,ico:s.ico,builtin:s.builtin,sw:{}}));
+}
+function saveScenesList(list,id){
+  lsSet(scKey(id),list);
+  syncNativeConfig();
+}
+function renderSceneRow(){
+  const row=document.getElementById('sceneRow');
+  if(!row)return;
+  const list=getScenes();
+  row.innerHTML=list.map((sc,i)=>`<button class="btn" onclick="runCustomScene(${i})">${esc(sc.ico||'\u26a1')} ${esc(sc.name)}</button>`).join('')+
+    `<button class="btn" style="border-style:dashed;color:var(--acc)" onclick="oScenes()" title="Customize Scenes">&#9998; Scenes</button>`;
+}
+async function runCustomScene(idx){
+  if(!isBoardOnline()){toast('Switchboard is Offline');return;}
+  const list=getScenes();
+  const sc=list[idx];
+  if(!sc)return;
+  const keys=Object.keys(sc.sw||{}).filter(k=>sc.sw[k]===0||sc.sw[k]===1);
+  if(!keys.length&&sc.builtin){
+    playSwSound(sc.builtin<=2);
+    sendCmd('SCN|'+sc.builtin);
+    toast('Scene "'+sc.name+'" activated');
+    return;
+  }
+  if(!keys.length){
+    toast('No switches set — tap Edit to choose switches');
+    oScenes();oSceneEdit(idx);
+    return;
+  }
+  const actions=[];
+  let anyOn=false;
+  keys.forEach(k=>{
+    const rid=parseInt(k);
+    const target=sc.sw[k]===1;
+    const r=getRelay(rid);
+    if(!r||r.lk)return;
+    if(target)anyOn=true;
+    actions.push({rid,target});
+    const rawR=rawS&&rawS.relays?rawS.relays.find(x=>x.id===rid):null;
+    if(rawR)rawR.st=target;
+    r.st=target;
+  });
+  playSwSound(anyOn);
+  render();
+  toast('Scene "'+sc.name+'" ('+actions.length+' switch'+(actions.length===1?'':'es')+')');
+  if(connMode==='local'&&hasNativeLocal()){
+    for(const a of actions){
+      await sendLocalCmd(`SET|${a.rid}|${a.target?1:0}`,activeId);
+    }
+  }else{
+    actions.forEach((a,i)=>{
+      setTimeout(()=>sendCmd(`SET|${a.rid}|${a.target?1:0}`),i*70);
+    });
+  }
+}
+function oScenes(){
+  if(!S){toast('Wait for switchboard to connect first');return;}
+  document.getElementById('scListPane').style.display='block';
+  document.getElementById('scEditPane').style.display='none';
+  document.getElementById('scModTitle').textContent='Custom Scenes';
+  renderScMgrList();
+  document.getElementById('scMod').classList.add('open');
+}
+function backToScList(){
+  document.getElementById('scListPane').style.display='block';
+  document.getElementById('scEditPane').style.display='none';
+  document.getElementById('scModTitle').textContent='Custom Scenes';
+  renderScMgrList();
+}
+function renderScMgrList(){
+  const list=getScenes();
+  document.getElementById('scMgrList').innerHTML=list.map((sc,i)=>{
+    const vals=Object.values(sc.sw||{});
+    const onC=vals.filter(v=>v===1).length,offC=vals.filter(v=>v===0).length;
+    const sum=(onC||offC)?`${onC} ON &middot; ${offC} OFF`:(sc.builtin?'Default preset (tap Edit to customize)':'No switches selected');
+    return `<div class="ditem">
+      <div style="min-width:0;flex:1">
+        <div><b>${esc(sc.ico||'\u26a1')} ${esc(sc.name)}</b></div>
+        <div class="bs">${sum}</div>
+      </div>
+      <div class="row" style="gap:6px;flex-wrap:nowrap">
+        <button class="btn btn-g" style="padding:5px 9px;font-size:11.5px" onclick="cMod('scMod');runCustomScene(${i})">Run</button>
+        <button class="btn" style="padding:5px 9px;font-size:11.5px" onclick="oSceneEdit(${i})">&#9998; Edit</button>
+        ${list.length>1?`<button class="btn btn-r" style="padding:5px 8px;font-size:12px" onclick="delScene(${i})">&times;</button>`:''}
+      </div>
+    </div>`;
+  }).join('');
+}
+function oSceneEdit(idx){
+  editScIdx=idx;
+  const list=getScenes();
+  const sc=idx>=0&&list[idx]?list[idx]:{name:'',ico:'\ud83d\udca1',builtin:0,sw:{}};
+  draftScSw=Object.assign({},sc.sw||{});
+  document.getElementById('scModTitle').textContent=idx>=0?('Edit Scene: '+sc.name):'New Custom Scene';
+  document.getElementById('sceName').value=sc.name||'';
+  const icSel=document.getElementById('sceIcon');
+  icSel.value=sc.ico||'\ud83d\udca1';
+  if(!icSel.value)icSel.selectedIndex=0;
+  document.getElementById('scListPane').style.display='none';
+  document.getElementById('scEditPane').style.display='block';
+  renderSceSwList();
+}
+function setDraftSw(rid,val){
+  if(val===-1)delete draftScSw[String(rid)];
+  else draftScSw[String(rid)]=val;
+  renderSceSwList();
+}
+function sceneQuickFill(mode){
+  if(!S)return;
+  const hidSet=getHiddenSet();
+  draftScSw={};
+  if(mode==='skip'){renderSceSwList();return;}
+  S.relays.forEach(r=>{
+    if(hidSet.has(r.id))return;
+    if(mode==='on')draftScSw[String(r.id)]=1;
+    else if(mode==='off')draftScSw[String(r.id)]=0;
+    else if(mode==='cur')draftScSw[String(r.id)]=r.st?1:0;
+  });
+  renderSceSwList();
+}
+function renderSceSwList(){
+  if(!S)return;
+  const hidSet=getHiddenSet();
+  const ord=getActiveOrder();
+  const byId=new Map(S.relays.map(r=>[r.id,r]));
+  const items=ord.map(id=>byId.get(id)).filter(r=>r&&(!hidSet.has(r.id)||draftScSw[String(r.id)]!==undefined));
+  document.getElementById('sceSwList').innerHTML=items.map(r=>{
+    const v=draftScSw[String(r.id)];
+    const st=v===1?1:(v===0?0:-1);
+    return `<div class="ditem" style="padding:8px 10px">
+      <div style="min-width:0;flex:1">
+        <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.nm)}</div>
+        <div class="bs">${esc(r.rm)} &middot; Switch ${r.id+1}</div>
+      </div>
+      <div class="tri">
+        <button class="${st===-1?'t-sk':''}" onclick="setDraftSw(${r.id},-1)">Skip</button>
+        <button class="${st===0?'t-off':''}" onclick="setDraftSw(${r.id},0)">OFF</button>
+        <button class="${st===1?'t-on':''}" onclick="setDraftSw(${r.id},1)">ON</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+function saveSceneEdit(){
+  const nm=(document.getElementById('sceName').value||'').trim();
+  if(!nm){toast('Enter a Scene Name');return;}
+  const ico=document.getElementById('sceIcon').value||'\u26a1';
+  const list=getScenes();
+  const cleanSw={};
+  Object.keys(draftScSw).forEach(k=>{if(draftScSw[k]===0||draftScSw[k]===1)cleanSw[k]=draftScSw[k];});
+  if(editScIdx>=0&&list[editScIdx]){
+    list[editScIdx]={name:nm,ico,builtin:list[editScIdx].builtin||0,sw:cleanSw};
+  }else{
+    list.push({name:nm,ico,builtin:0,sw:cleanSw});
+  }
+  saveScenesList(list);
+  renderSceneRow();
+  backToScList();
+  toast('Scene "'+nm+'" saved!');
+}
+function delScene(idx){
+  const list=getScenes();
+  if(list.length<=1)return;
+  if(!confirm('Delete scene "'+list[idx].name+'"?'))return;
+  list.splice(idx,1);
+  saveScenesList(list);
+  renderSceneRow();
+  renderScMgrList();
+  toast('Scene deleted');
+}
+function resetScenesDef(){
+  if(!confirm('Reset scenes back to default 4 presets?'))return;
+  lsDel(scKey());
+  renderSceneRow();
+  renderScMgrList();
+  toast('Default scenes restored');
+}
 
 function getHiddenSet(id){
   const tid=id||activeId;
@@ -980,9 +1226,12 @@ function updateStatusPill(){
   else setPill('warn','Waiting...');
 }
 
-function switchBoard(id){
+function switchBoard(id,slideDir){
   if(!id||id===activeId)return;
   if(arrangeMode){arrangeMode=false;draftOrd=[];}
+  const prevIdx=devices.findIndex(d=>d.id===activeId);
+  const nextIdx=devices.findIndex(d=>d.id===id);
+  const dir=slideDir||(prevIdx>=0&&nextIdx>=0?(nextIdx>prevIdx?1:-1):0);
   activeId=id;
   curRoom='All';
   document.getElementById('cDevId').value=activeId;
@@ -992,6 +1241,16 @@ function switchBoard(id){
   if(connMode==='local')pollLocalBoard(activeId);
   else if(!rawMap[activeId])sendCmd('SYNC',activeId);
   render();
+  if(dir!==0){
+    const target=document.getElementById(S?'boardContent':'waitBox');
+    if(target){
+      target.classList.remove('anim-r','anim-l');
+      void target.offsetWidth;
+      target.classList.add(dir>0?'anim-r':'anim-l');
+    }
+  }
+  const actTab=document.querySelector('#devBar .dev-tab.act');
+  if(actTab&&actTab.scrollIntoView){try{actTab.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'});}catch(e){}}
 }
 
 function oDevices(){
@@ -1074,6 +1333,7 @@ function exportBackup(){
     exportedAt:new Date().toISOString(),
     ord:getActiveOrder(),
     hid:[...getHiddenSet()],
+    scenes:getScenes(),
     relays:S.relays.map(r=>({id:r.id,nm:r.nm,rm:r.rm,ic:r.ic,lk:!!r.lk}))
   };
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
@@ -1098,6 +1358,7 @@ function importBackup(inp){
       d.relays.forEach(r=>{meta[String(r.id)]={nm:r.nm,rm:r.rm,ic:r.ic,lk:!!r.lk};});
       lsSet(metaKey(activeId),meta);
       if(Array.isArray(d.ord))lsSet(ordKey(activeId),d.ord);
+      if(Array.isArray(d.scenes))saveScenesList(d.scenes,activeId);
       if(Array.isArray(d.hid))commitHidden(new Set(d.hid.map(Number)),false);
       cMod('dMod');
       restoreLocalToDevice();
@@ -1147,8 +1408,10 @@ function sendCmd(payload,targetId){
   client.publish(`ssp/${tid}/cmd`,payload);
 }
 
+let swipeBlockUntil=0;
 function cardClick(id){
   if(arrangeMode)return;
+  if(Date.now()<swipeBlockUntil)return;
   if(lpFired){lpFired=false;return;}
   togRel(id);
 }
@@ -1406,6 +1669,16 @@ function renderDevBar(){
       ${tot?`<span class="cnt">${onCnt}/${tot}</span>`:''}
     </button>`;
   }).join('')+`<button class="dev-add" onclick="oDevices()">+ Add Board</button>`;
+  const dots=document.getElementById('swipeDots');
+  if(dots){
+    if(devices.length>1){
+      dots.className='swipe-dots show';
+      dots.innerHTML=devices.map(d=>`<button class="sdot ${d.id===activeId?'act':''}" onclick="switchBoard('${esc(d.id)}')" title="${esc(getBoardLabel(d))}"></button>`).join('');
+    }else{
+      dots.className='swipe-dots';
+      dots.innerHTML='';
+    }
+  }
 }
 
 function render(){
@@ -1433,6 +1706,7 @@ function render(){
   document.title=S.brand||'Vajra SmartSwitch';
 
   updateSoundUi();
+  renderSceneRow();
   const hidSet=getHiddenSet();
   const ord=getActiveOrder();
   const byId=new Map(S.relays.map(r=>[r.id,r]));
@@ -1509,6 +1783,84 @@ function render(){
   }).join('');
   if(document.getElementById('tMod').classList.contains('open'))renderTmrScheds();
 }
+
+// ===== Smooth Left / Right Swipe Between Switchboards =====
+(function initBoardSwipe(){
+  const dash=document.getElementById('dashView');
+  if(!dash)return;
+  let sx=0,sy=0,st=0,tracking=false,horiz=false,lastDx=0;
+  function getStage(){return document.getElementById(S?'boardContent':'waitBox');}
+  function resetStage(animate){
+    const el=getStage();
+    if(!el)return;
+    el.style.transition=animate?'transform .18s ease-out, opacity .18s ease-out':'';
+    el.style.transform='';
+    el.style.opacity='';
+    if(animate)setTimeout(()=>{if(el)el.style.transition='';},190);
+  }
+  dash.addEventListener('touchstart',e=>{
+    if(arrangeMode||devices.length<=1||e.touches.length!==1)return;
+    if(document.querySelector('.modbg.open'))return;
+    const t=e.target;
+    if(t&&t.closest&&t.closest('.dev-bar,.scroll,input,select,textarea'))return;
+    sx=e.touches[0].clientX;
+    sy=e.touches[0].clientY;
+    st=Date.now();
+    tracking=true;horiz=false;lastDx=0;
+  },{passive:true});
+  dash.addEventListener('touchmove',e=>{
+    if(!tracking||e.touches.length!==1)return;
+    const dx=e.touches[0].clientX-sx;
+    const dy=e.touches[0].clientY-sy;
+    if(!horiz){
+      if(Math.abs(dy)>14&&Math.abs(dy)>=Math.abs(dx)){tracking=false;return;}
+      if(Math.abs(dx)>14&&Math.abs(dx)>Math.abs(dy)*1.3){horiz=true;cancelLP();}
+      else return;
+    }
+    lastDx=dx;
+    const idx=devices.findIndex(d=>d.id===activeId);
+    const atEdge=(dx>0&&idx<=0)||(dx<0&&idx>=devices.length-1);
+    const shift=atEdge?Math.max(-28,Math.min(28,dx*0.16)):Math.max(-96,Math.min(96,dx*0.42));
+    const el=getStage();
+    if(el){
+      el.classList.remove('anim-r','anim-l');
+      el.style.transition='none';
+      el.style.transform=`translateX(${shift}px)`;
+      el.style.opacity=atEdge?'1':String(Math.max(0.72,1-Math.abs(shift)/280));
+    }
+  },{passive:true});
+  function endSwipe(){
+    if(!tracking)return;
+    tracking=false;
+    if(!horiz){resetStage(false);return;}
+    swipeBlockUntil=Date.now()+350;
+    const dt=Date.now()-st;
+    const fastFlick=dt<260&&Math.abs(lastDx)>=34;
+    const triggered=Math.abs(lastDx)>=56||fastFlick;
+    const idx=devices.findIndex(d=>d.id===activeId);
+    let nextIdx=-1,dir=0;
+    if(triggered&&lastDx<0&&idx>=0&&idx<devices.length-1){nextIdx=idx+1;dir=1;}
+    else if(triggered&&lastDx>0&&idx>0){nextIdx=idx-1;dir=-1;}
+    resetStage(nextIdx<0);
+    if(nextIdx>=0){
+      if(navigator.vibrate)navigator.vibrate(12);
+      switchBoard(devices[nextIdx].id,dir);
+    }
+    horiz=false;lastDx=0;
+  }
+  dash.addEventListener('touchend',endSwipe,{passive:true});
+  dash.addEventListener('touchcancel',()=>{tracking=false;horiz=false;resetStage(true);},{passive:true});
+  document.addEventListener('keydown',e=>{
+    if(arrangeMode||devices.length<=1)return;
+    if(document.getElementById('dashView').style.display==='none')return;
+    if(document.querySelector('.modbg.open'))return;
+    const tag=(document.activeElement&&document.activeElement.tagName)||'';
+    if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT')return;
+    const idx=devices.findIndex(d=>d.id===activeId);
+    if(e.key==='ArrowRight'&&idx>=0&&idx<devices.length-1)switchBoard(devices[idx+1].id,1);
+    else if(e.key==='ArrowLeft'&&idx>0)switchBoard(devices[idx-1].id,-1);
+  });
+})();
 
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){
   navigator.serviceWorker.register('./sw.js').catch(()=>{});
