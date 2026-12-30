@@ -78,6 +78,8 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
 .loc-bar.show{display:flex}
 .off-bar{display:none;margin:10px 0 0;padding:11px 14px;border-radius:14px;background:rgba(239,68,68,.13);border:1px solid rgba(239,68,68,.42);align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
 .off-bar.show{display:flex}
+.upd-bar{display:none;margin:10px 0 0;padding:11px 14px;border-radius:14px;background:linear-gradient(135deg,rgba(56,189,248,.14),rgba(99,102,241,.16));border:1px solid rgba(56,189,248,.48);align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.upd-bar.show{display:flex}
 .board-off .grid,.board-off .hero-acts{opacity:.38;filter:grayscale(.75);pointer-events:none;user-select:none;transition:opacity .25s,filter .25s}
 .board-off .grid .card{cursor:not-allowed}
 .hero{margin:12px 0;padding:16px;border-radius:20px;background:var(--card);border:1px solid var(--bdr);display:grid;gap:12px}
@@ -93,6 +95,7 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
 .btn-r{background:rgba(239,68,68,.14);color:var(--red);border-color:rgba(239,68,68,.35)}
 .btn-g{background:rgba(16,185,129,.14);color:var(--grn);border-color:rgba(16,185,129,.35)}
 .btn-w{background:rgba(245,158,11,.15);color:var(--warm);border-color:rgba(245,158,11,.4)}
+.btn-sc-on{background:linear-gradient(135deg,rgba(56,189,248,.24),rgba(99,102,241,.28));border-color:var(--acc);color:var(--txt);box-shadow:0 0 12px rgba(56,189,248,.22)}
 .arr-bar{display:none;margin:10px 0;padding:12px 14px;border-radius:16px;background:rgba(56,189,248,.11);border:1px solid rgba(56,189,248,.4);align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
 .arr-bar.show{display:flex}
 .scroll{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none;margin:10px 0}.scroll::-webkit-scrollbar{display:none}
@@ -216,6 +219,30 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
       </div>
     </div>
 
+    <!-- Auto-Update App Banner -->
+    <div class="upd-bar" id="appUpdBar">
+      <div>
+        <div style="font-weight:700;font-size:13px;color:var(--acc)" id="appUpdTitle">&#10024; New App Update Available</div>
+        <div class="bs" id="appUpdSub">Tap to update immediately with latest features.</div>
+      </div>
+      <div class="row">
+        <button class="btn btn-p" id="appUpdBtn" onclick="applyAppUpdate()">Update Now</button>
+        <button class="btn" onclick="dismissAppUpd()">Later</button>
+      </div>
+    </div>
+
+    <!-- Worldwide Switchboard Firmware Auto-Update Banner -->
+    <div class="upd-bar" id="fwUpdBar">
+      <div>
+        <div style="font-weight:700;font-size:13px;color:var(--acc)" id="fwUpdTitle">&#128260; Switchboard Update Available</div>
+        <div class="bs" id="fwUpdSub">Update this switchboard wirelessly from anywhere.</div>
+      </div>
+      <div class="row">
+        <button class="btn btn-p" id="fwUpdBtn" onclick="triggerBoardCloudOta()">&#9729; Update Board</button>
+        <button class="btn" onclick="dismissFwUpd()">Later</button>
+      </div>
+    </div>
+
     <!-- Offline Warning Strip (Locks switches until board comes back Online) -->
     <div class="off-bar" id="offBar">
       <div>
@@ -315,6 +342,9 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
         </div>
       </div>
       <div class="list" id="sceSwList" style="max-height:42vh;overflow-y:auto;padding-right:2px"></div>
+      <label class="row" style="font-size:12.5px;font-weight:600;margin-top:10px;cursor:pointer">
+        <input type="checkbox" id="sceTog" checked style="width:17px;height:17px"> Tap again to Turn OFF (Smart Toggle when already ON)
+      </label>
       <div class="row" style="justify-content:space-between;margin-top:14px">
         <button class="btn" onclick="backToScList()">&larr; Back</button>
         <button class="btn btn-p" onclick="saveSceneEdit()">&#10003; Save Scene</button>
@@ -425,6 +455,14 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
       <button class="btn btn-w" id="manRestBtn" onclick="cMod('dMod');restoreLocalToDevice()">Restore Phone Copy</button>
       <input type="file" id="impFile" accept=".json" style="display:none" onchange="importBackup(this)">
     </div>
+    <div class="sep"></div>
+    <h4 style="font-size:13.5px;margin-bottom:4px">App &amp; Switchboard Auto-Updates</h4>
+    <p class="bs" id="updMeta" style="margin-bottom:10px">App v2.1.0 &middot; Checking for updates...</p>
+    <div class="row">
+      <button class="btn" id="chkUpdBtn" onclick="checkUpdates(true)">&#128260; Check for Updates</button>
+      <button class="btn btn-p" id="dAppUpdBtn" style="display:none" onclick="applyAppUpdate()">Update App</button>
+      <button class="btn btn-g" id="dFwUpdBtn" style="display:none" onclick="cMod('dMod');triggerBoardCloudOta()">&#9729; Update Board</button>
+    </div>
   </div>
 </div>
 
@@ -452,8 +490,11 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
 <script>
 const DEFAULT_HOST='h721aba2.ala.asia-southeast1.emqxsl.com';
 const DEFAULT_PORT=8084;
+const APP_VER='2.1.0';
+const VER_URL='https://noufal1996.github.io/vajra-smartswitch/version.json';
 const ICO={bulb:'&#128161;',fan:'&#127744;',ac:'&#10052;',tv:'&#128250;',lamp:'&#128294;',strip:'&#10024;',plug:'&#128268;',heater:'&#128293;',motor:'&#128167;'};
 let client=null,rawMap={},onlineMap={},syncAt={},devices=[],activeId='',rawS=null,S=null;
+let remoteVer=null,appUpdDismissed=false,fwUpdDismissed={},fwUpdatingMap={};
 let connMode='cloud',localPollTimer=null,localBusy=false,httpSeq=1,httpCbs={},localPin='1234';
 let curRoom='All',tmrId=0,edId=0,arrangeMode=false,draftOrd=[],draftHid=new Set(),dragSrcIdx=-1;
 let lpTimer=null,lpFired=false,lpX=0,lpY=0,dismissedRestore={},restoring=false;
@@ -577,11 +618,20 @@ function saveScenesList(list,id){
   lsSet(scKey(id),list);
   syncNativeConfig();
 }
+function isSceneActiveNow(sc){
+  if(!S||!sc||!sc.sw)return false;
+  const onKeys=Object.keys(sc.sw).filter(k=>sc.sw[k]===1);
+  if(!onKeys.length)return false;
+  return onKeys.every(k=>{const r=getRelay(parseInt(k));return r&&r.st;});
+}
 function renderSceneRow(){
   const row=document.getElementById('sceneRow');
   if(!row)return;
   const list=getScenes();
-  row.innerHTML=list.map((sc,i)=>`<button class="btn" onclick="runCustomScene(${i})">${esc(sc.ico||'\u26a1')} ${esc(sc.name)}</button>`).join('')+
+  row.innerHTML=list.map((sc,i)=>{
+    const act=isSceneActiveNow(sc);
+    return `<button class="btn ${act?'btn-sc-on':''}" onclick="runCustomScene(${i})">${esc(sc.ico||'\u26a1')} ${esc(sc.name)}${act?' &#10003;':''}</button>`;
+  }).join('')+
     `<button class="btn" style="border-style:dashed;color:var(--acc)" onclick="oScenes()" title="Customize Scenes">&#9998; Scenes</button>`;
 }
 async function runCustomScene(idx){
@@ -601,11 +651,15 @@ async function runCustomScene(idx){
     oScenes();oSceneEdit(idx);
     return;
   }
+  const smartTog=(sc.tog!==false);
+  const turnOffMode=smartTog&&isSceneActiveNow(sc);
   const actions=[];
   let anyOn=false;
   keys.forEach(k=>{
     const rid=parseInt(k);
-    const target=sc.sw[k]===1;
+    const cfgVal=sc.sw[k];
+    if(turnOffMode&&cfgVal!==1)return;
+    const target=turnOffMode?false:(cfgVal===1);
     const r=getRelay(rid);
     if(!r||r.lk)return;
     if(target)anyOn=true;
@@ -616,7 +670,7 @@ async function runCustomScene(idx){
   });
   playSwSound(anyOn);
   render();
-  toast('Scene "'+sc.name+'" ('+actions.length+' switch'+(actions.length===1?'':'es')+')');
+  toast((turnOffMode?'Turned OFF "':'Activated "')+sc.name+'" ('+actions.length+' switch'+(actions.length===1?'':'es')+')');
   if(connMode==='local'&&hasNativeLocal()){
     for(const a of actions){
       await sendLocalCmd(`SET|${a.rid}|${a.target?1:0}`,activeId);
@@ -667,6 +721,7 @@ function oSceneEdit(idx){
   draftScSw=Object.assign({},sc.sw||{});
   document.getElementById('scModTitle').textContent=idx>=0?('Edit Scene: '+sc.name):'New Custom Scene';
   document.getElementById('sceName').value=sc.name||'';
+  document.getElementById('sceTog').checked=(sc.tog!==false);
   const icSel=document.getElementById('sceIcon');
   icSel.value=sc.ico||'\ud83d\udca1';
   if(!icSel.value)icSel.selectedIndex=0;
@@ -718,13 +773,14 @@ function saveSceneEdit(){
   const nm=(document.getElementById('sceName').value||'').trim();
   if(!nm){toast('Enter a Scene Name');return;}
   const ico=document.getElementById('sceIcon').value||'\u26a1';
+  const tog=document.getElementById('sceTog').checked;
   const list=getScenes();
   const cleanSw={};
   Object.keys(draftScSw).forEach(k=>{if(draftScSw[k]===0||draftScSw[k]===1)cleanSw[k]=draftScSw[k];});
   if(editScIdx>=0&&list[editScIdx]){
-    list[editScIdx]={name:nm,ico,builtin:list[editScIdx].builtin||0,sw:cleanSw};
+    list[editScIdx]={name:nm,ico,builtin:list[editScIdx].builtin||0,tog,sw:cleanSw};
   }else{
-    list.push({name:nm,ico,builtin:0,sw:cleanSw});
+    list.push({name:nm,ico,builtin:0,tog,sw:cleanSw});
   }
   saveScenesList(list);
   renderSceneRow();
@@ -1134,6 +1190,7 @@ function subscribeDevice(id){
   if(!client||!client.connected||!id)return;
   client.subscribe(`ssp/${id}/state`);
   client.subscribe(`ssp/${id}/online`);
+  client.subscribe(`ssp/${id}/ota`);
   syncAt[id]=Date.now();
   setTimeout(()=>{if(client&&client.connected){syncAt[id]=Date.now();client.publish(`ssp/${id}/cmd`,'SYNC');}},350);
 }
@@ -1174,6 +1231,16 @@ function connectCloud(){
       onlineMap[tid]=(txt==='1');
       if(tid===activeId){updateStatusPill();render();}
       else{renderDevBar();}
+    }else if(kind==='ota'){
+      if(txt==='downloading'||txt==='updating'){
+        fwUpdatingMap[tid]=Date.now();
+        toast('Board '+tid+': Downloading & installing update (~25s)...');
+        renderUpdateUi();
+      }else if(txt==='rejected_url'){
+        delete fwUpdatingMap[tid];
+        toast('Update URL rejected by board');
+        renderUpdateUi();
+      }
     }else if(kind==='state'){
       try{
         const next=JSON.parse(txt);
@@ -1190,6 +1257,10 @@ function connectCloud(){
         if(tid===activeId){
           buildEffectiveState();
           updateStatusPill();
+        }
+        if(fwUpdatingMap[tid]&&remoteVer&&next.fw&&cmpVer(next.fw,remoteVer.fwVersion)>=0){
+          delete fwUpdatingMap[tid];
+          toast('Switchboard updated to v'+next.fw+'!');
         }
         render();
       }catch(e){}
@@ -1256,6 +1327,7 @@ function switchBoard(id,slideDir){
 function oDevices(){
   renderDevList();
   updateSoundUi();
+  renderUpdateUi();
   document.getElementById('manRestBtn').style.display=(activeId&&(lsGet(metaKey(activeId),null)||lsGet(ordKey(activeId),null)))?'inline-flex':'none';
   document.getElementById('dMod').classList.add('open');
 }
@@ -1384,6 +1456,7 @@ async function sendLocalCmd(payload,tid){
   else if(op==='SCH_ADD'){path='/api/sched/add';method='POST';params={pin:localPin,ch:parts[1],act:parts[2],h:parts[3],m:parts[4],lbl:parts.slice(5).join(' ')};}
   else if(op==='SCH_TOG'){path='/api/sched/tog';method='POST';params={pin:localPin,idx:parts[1]};}
   else if(op==='SCH_DEL'){path='/api/sched/del';method='POST';params={pin:localPin,idx:parts[1]};}
+  else if(op==='OTA_URL'){path='/api/ota/cloud';method='POST';params={pin:localPin,url:parts.slice(1).join('|')||'LATEST'};}
   else return;
   localBusy=true;
   const body=params?new URLSearchParams(params).toString():'';
@@ -1683,6 +1756,7 @@ function renderDevBar(){
 
 function render(){
   renderDevBar();
+  renderUpdateUi();
   const curDev=getDeviceObj(activeId);
   document.getElementById('recBar').className='rec-bar'+(shouldShowRestoreBanner(activeId)?' show':'');
 
@@ -1862,10 +1936,176 @@ function render(){
   });
 })();
 
+// ===== Auto-Update System (App UI + Native Android APK + Worldwide Cloud Board OTA) =====
+function cmpVer(a,b){
+  const pa=String(a||'0').replace(/^v/i,'').split('.').map(x=>parseInt(x)||0);
+  const pb=String(b||'0').replace(/^v/i,'').split('.').map(x=>parseInt(x)||0);
+  for(let i=0;i<Math.max(pa.length,pb.length);i++){
+    const d=(pa[i]||0)-(pb[i]||0);
+    if(d!==0)return d>0?1:-1;
+  }
+  return 0;
+}
+function getInstalledApkCode(){
+  try{
+    if(window.VajraAndroid&&typeof window.VajraAndroid.getApkVersionCode==='function')return Number(window.VajraAndroid.getApkVersionCode())||0;
+    if(window.VajraAndroid)return 2; // Older APK v2.0.0 before native updater existed
+  }catch(e){}
+  return 0;
+}
+function getInstalledApkName(){
+  try{
+    if(window.VajraAndroid&&typeof window.VajraAndroid.getApkVersionName==='function')return window.VajraAndroid.getApkVersionName()||'2.1.0';
+    if(window.VajraAndroid)return '2.0.0';
+  }catch(e){}
+  return '';
+}
+function hasApkUpdate(){
+  const curCode=getInstalledApkCode();
+  return !!(curCode>0&&remoteVer&&remoteVer.apkCode&&Number(remoteVer.apkCode)>curCode);
+}
+function hasWebUpdate(){
+  return !!(remoteVer&&remoteVer.appVersion&&cmpVer(remoteVer.appVersion,APP_VER)>0);
+}
+function hasFwUpdate(){
+  return !!(S&&S.fw&&remoteVer&&remoteVer.fwVersion&&cmpVer(remoteVer.fwVersion,S.fw)>0);
+}
+function renderUpdateUi(){
+  const appBar=document.getElementById('appUpdBar');
+  const fwBar=document.getElementById('fwUpdBar');
+  const needApk=hasApkUpdate();
+  const needWeb=hasWebUpdate();
+  const needApp=needApk||needWeb;
+  if(appBar){
+    if(needApp&&!appUpdDismissed){
+      appBar.className='upd-bar show';
+      document.getElementById('appUpdTitle').innerHTML=needApk
+        ?`&#128242; New Android App Update (v${esc(remoteVer.apkVersion||remoteVer.appVersion)})`
+        :`&#10024; New App Update Available (v${esc(remoteVer.appVersion)})`;
+      document.getElementById('appUpdSub').textContent=(remoteVer.notes||'New features & improvements ready.');
+      const btn=document.getElementById('appUpdBtn');
+      if(btn&&!btn.disabled)btn.textContent=needApk?'Download & Install':'Update Now';
+    }else{
+      appBar.className='upd-bar';
+    }
+  }
+  const needFw=hasFwUpdate()&&isBoardOnline(activeId);
+  const isUpd=!!(fwUpdatingMap[activeId]&&(Date.now()-fwUpdatingMap[activeId]<90000));
+  if(fwBar){
+    if((needFw&&!fwUpdDismissed[activeId])||isUpd){
+      fwBar.className='upd-bar show';
+      document.getElementById('fwUpdTitle').innerHTML=isUpd
+        ?'&#9203; Updating Switchboard...'
+        :`&#128260; Switchboard Update Available (v${esc(S.fw)} &rarr; v${esc(remoteVer.fwVersion)})`;
+      document.getElementById('fwUpdSub').textContent=isUpd
+        ?'Downloading firmware over internet & rebooting (~25 sec). Do not turn off power.'
+        :'Tap to update this switchboard wirelessly from anywhere in the world.';
+      const fbtn=document.getElementById('fwUpdBtn');
+      if(fbtn){fbtn.disabled=isUpd;fbtn.innerHTML=isUpd?'Updating...':'&#9729; Update Board';}
+    }else{
+      fwBar.className='upd-bar';
+    }
+  }
+  const meta=document.getElementById('updMeta');
+  if(meta){
+    const apkN=getInstalledApkName();
+    const parts=['App v'+APP_VER+(apkN?' (Android v'+apkN+')':'')];
+    if(S&&S.fw)parts.push('Board v'+S.fw);
+    if(remoteVer)parts.push('Latest: App v'+remoteVer.appVersion+' / Board v'+remoteVer.fwVersion);
+    else parts.push('Up to date');
+    meta.textContent=parts.join(' \u00b7 ');
+  }
+  const dApp=document.getElementById('dAppUpdBtn');
+  if(dApp){dApp.style.display=needApp?'inline-flex':'none';dApp.textContent=needApk?'Install New APK':'Update App';}
+  const dFw=document.getElementById('dFwUpdBtn');
+  if(dFw){dFw.style.display=(needFw&&!isUpd)?'inline-flex':'none';}
+}
+function dismissAppUpd(){appUpdDismissed=true;renderUpdateUi();}
+function dismissFwUpd(){if(activeId)fwUpdDismissed[activeId]=true;renderUpdateUi();}
+
+window.__vajraApkProg=function(pct,msg){
+  const btn=document.getElementById('appUpdBtn');
+  if(pct>=0&&pct<100){
+    if(btn){btn.disabled=true;btn.textContent=pct+'%';}
+  }else{
+    if(btn){btn.disabled=false;btn.textContent='Download & Install';}
+  }
+  if(msg)toast(msg);
+};
+
+async function applyAppUpdate(){
+  if(hasApkUpdate()&&remoteVer&&remoteVer.apkUrl){
+    if(window.VajraAndroid&&typeof window.VajraAndroid.downloadAndInstallApk==='function'){
+      const btn=document.getElementById('appUpdBtn');
+      if(btn){btn.disabled=true;btn.textContent='Starting...';}
+      window.VajraAndroid.downloadAndInstallApk(remoteVer.apkUrl+'?t='+Date.now());
+      return;
+    }
+    window.location.href=remoteVer.apkUrl+'?t='+Date.now();
+    return;
+  }
+  toast('Updating app to latest version...');
+  try{
+    if('caches' in window){
+      const ks=await caches.keys();
+      await Promise.all(ks.map(k=>caches.delete(k)));
+    }
+    if('serviceWorker' in navigator){
+      const regs=await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r=>r.update().catch(()=>{})));
+    }
+  }catch(e){}
+  if(window.VajraAndroid&&typeof window.VajraAndroid.clearCacheAndReload==='function'){
+    window.VajraAndroid.clearCacheAndReload();
+  }else{
+    const base=location.href.split('?')[0];
+    location.replace(base+'?upd='+Date.now());
+  }
+}
+
+function triggerBoardCloudOta(){
+  if(!S||!isBoardOnline(activeId)){toast('Switchboard must be Online to update');return;}
+  if(!remoteVer||!remoteVer.fwUrl){toast('Check for updates first');return;}
+  if(cmpVer(S.fw,'3.4.0')<0){
+    toast('One-time Home Wi-Fi update to v3.4.0 needed first — then all future updates work worldwide!');
+    return;
+  }
+  if(!confirm('Update "'+getBoardLabel(getDeviceObj(activeId))+'" wirelessly to v'+remoteVer.fwVersion+'?\n\nThe board will download & reboot in ~25 seconds.'))return;
+  fwUpdatingMap[activeId]=Date.now();
+  renderUpdateUi();
+  sendCmd('OTA_URL|'+remoteVer.fwUrl);
+  toast('Sending Cloud OTA command to board...');
+}
+
+async function checkUpdates(manual){
+  const btn=document.getElementById('chkUpdBtn');
+  if(manual&&btn){btn.disabled=true;btn.textContent='Checking...';}
+  try{
+    const r=await fetch(VER_URL+'?t='+Date.now(),{cache:'no-store'});
+    if(!r.ok)throw 0;
+    remoteVer=await r.json();
+    if(manual){
+      appUpdDismissed=false;
+      if(activeId)fwUpdDismissed[activeId]=false;
+    }
+    renderUpdateUi();
+    if(manual){
+      if(hasApkUpdate()||hasWebUpdate())toast('New App update available (v'+(remoteVer.apkVersion||remoteVer.appVersion)+')!');
+      else if(hasFwUpdate())toast('Switchboard update available (v'+remoteVer.fwVersion+')!');
+      else toast('Everything is up to date! (App v'+APP_VER+(S&&S.fw?', Board v'+S.fw:'')+')');
+    }
+  }catch(e){
+    if(manual)toast('Could not check updates (check internet)');
+  }
+  if(manual&&btn){btn.disabled=false;btn.innerHTML='&#128260; Check for Updates';}
+}
+
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){
   navigator.serviceWorker.register('./sw.js').catch(()=>{});
 }
 loadSaved();
+setTimeout(()=>checkUpdates(false),1800);
+setInterval(()=>checkUpdates(false),30*60*1000);
 </script>
 </body>
 </html>

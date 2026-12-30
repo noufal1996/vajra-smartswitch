@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vajra-smartswitch-v14';
+const CACHE_NAME = 'vajra-smartswitch-v15';
 const ASSETS = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', (e) => {
@@ -16,7 +16,8 @@ self.addEventListener('activate', (e) => {
 });
 
 self.addEventListener('fetch', (e) => {
-  if (e.request.url.includes('/api/')) return;
+  const u = e.request.url;
+  if (u.includes('/api/') || u.includes('version.json') || u.endsWith('.bin') || u.endsWith('.apk')) return;
   e.respondWith(
     fetch(e.request).catch(() => caches.match(e.request))
   );
