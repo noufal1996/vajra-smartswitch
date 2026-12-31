@@ -1,9 +1,9 @@
 {
-  "appVersion": "2.1.0",
-  "apkCode": 3,
-  "apkVersion": "2.1.0",
+  "appVersion": "2.2.0",
+  "apkCode": 4,
+  "apkVersion": "2.2.0",
   "apkUrl": "https://noufal1996.github.io/vajra-smartswitch/VajraSmartSwitch.apk",
   "fwVersion": "3.4.0",
   "fwUrl": "https://noufal1996.github.io/vajra-smartswitch/firmware/latest.bin",
-  "notes": "Auto-Update System, Worldwide Cloud OTA, Swipe Boards & Custom Scenes"
+  "notes": "Direct Mobile-to-Board Wireless OTA (Zero Laptop!) + Auto-Update + Smart Scene Toggle"
 }

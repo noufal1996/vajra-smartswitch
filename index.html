@@ -457,7 +457,7 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
     </div>
     <div class="sep"></div>
     <h4 style="font-size:13.5px;margin-bottom:4px">App &amp; Switchboard Auto-Updates</h4>
-    <p class="bs" id="updMeta" style="margin-bottom:10px">App v2.1.0 &middot; Checking for updates...</p>
+    <p class="bs" id="updMeta" style="margin-bottom:10px">App v2.2.0 &middot; Checking for updates...</p>
     <div class="row">
       <button class="btn" id="chkUpdBtn" onclick="checkUpdates(true)">&#128260; Check for Updates</button>
       <button class="btn btn-p" id="dAppUpdBtn" style="display:none" onclick="applyAppUpdate()">Update App</button>
@@ -490,7 +490,7 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
 <script>
 const DEFAULT_HOST='h721aba2.ala.asia-southeast1.emqxsl.com';
 const DEFAULT_PORT=8084;
-const APP_VER='2.1.0';
+const APP_VER='2.2.0';
 const VER_URL='https://noufal1996.github.io/vajra-smartswitch/version.json';
 const ICO={bulb:'&#128161;',fan:'&#127744;',ac:'&#10052;',tv:'&#128250;',lamp:'&#128294;',strip:'&#10024;',plug:'&#128268;',heater:'&#128293;',motor:'&#128167;'};
 let client=null,rawMap={},onlineMap={},syncAt={},devices=[],activeId='',rawS=null,S=null;
@@ -2063,15 +2063,50 @@ async function applyAppUpdate(){
   }
 }
 
+window.__vajraFwProg=function(bid,pct,msg){
+  const fbtn=document.getElementById('fwUpdBtn');
+  if(pct>=0&&pct<100){
+    fwUpdatingMap[bid]=Date.now();
+    if(fbtn&&bid===activeId){fbtn.disabled=true;fbtn.textContent=pct+'%';}
+    const sub=document.getElementById('fwUpdSub');
+    if(sub&&bid===activeId&&msg)sub.textContent=msg;
+  }else if(pct===100){
+    fwUpdatingMap[bid]=Date.now();
+    if(fbtn&&bid===activeId){fbtn.disabled=true;fbtn.textContent='Rebooting...';}
+    if(msg)toast(msg);
+    setTimeout(()=>{if(connMode==='local')pollLocalBoard(bid);else sendCmd('SYNC',bid);},10000);
+  }else{
+    delete fwUpdatingMap[bid];
+    if(fbtn&&bid===activeId){fbtn.disabled=false;fbtn.innerHTML='&#9729; Update Board';}
+    if(msg)toast(msg);
+    renderUpdateUi();
+  }
+};
+
 function triggerBoardCloudOta(){
   if(!S||!isBoardOnline(activeId)){toast('Switchboard must be Online to update');return;}
   if(!remoteVer||!remoteVer.fwUrl){toast('Check for updates first');return;}
+  const bid=activeId;
+  const label=getBoardLabel(getDeviceObj(bid));
   if(cmpVer(S.fw,'3.4.0')<0){
-    toast('One-time Home Wi-Fi update to v3.4.0 needed first — then all future updates work worldwide!');
+    const ip=lsGet(ipKey(bid),'')||(rawMap[bid]&&rawMap[bid].ip?rawMap[bid].ip:'');
+    if(window.VajraAndroid&&typeof window.VajraAndroid.pushOtaToBoard==='function'){
+      if(!ip){toast('Board Local IP unknown — switch to Local mode & tap Scan Boards first');return;}
+      if(!confirm('Update "'+label+'" directly from your phone to v'+remoteVer.fwVersion+'?\n\nMake sure phone is on the same Home Wi-Fi. Takes ~15 seconds.'))return;
+      fwUpdatingMap[bid]=Date.now();
+      renderUpdateUi();
+      window.VajraAndroid.pushOtaToBoard(bid,ip,remoteVer.fwUrl+'?t='+Date.now(),localPin||'1234');
+      return;
+    }
+    if(hasNativeLocal()){
+      toast('First tap "Update App" to get Android App v2.2.0 — then tap Update Board directly from phone!');
+      return;
+    }
+    toast('Use Vajra Android App (v2.2.0) on Home Wi-Fi to update directly from phone — zero laptop needed!');
     return;
   }
-  if(!confirm('Update "'+getBoardLabel(getDeviceObj(activeId))+'" wirelessly to v'+remoteVer.fwVersion+'?\n\nThe board will download & reboot in ~25 seconds.'))return;
-  fwUpdatingMap[activeId]=Date.now();
+  if(!confirm('Update "'+label+'" wirelessly to v'+remoteVer.fwVersion+'?\n\nThe board will download & reboot in ~25 seconds.'))return;
+  fwUpdatingMap[bid]=Date.now();
   renderUpdateUi();
   sendCmd('OTA_URL|'+remoteVer.fwUrl);
   toast('Sending Cloud OTA command to board...');
