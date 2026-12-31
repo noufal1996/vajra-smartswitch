@@ -1,9 +1,9 @@
 {
-  "appVersion": "2.2.3",
-  "apkCode": 6,
-  "apkVersion": "2.2.3",
+  "appVersion": "2.2.4",
+  "apkCode": 7,
+  "apkVersion": "2.2.4",
   "apkUrl": "https://noufal1996.github.io/vajra-smartswitch/VajraSmartSwitch.apk",
   "fwVersion": "3.4.0",
   "fwUrl": "https://noufal1996.github.io/vajra-smartswitch/firmware/latest.bin",
-  "notes": "Auto-heal Yellow dot sync across iPhone/Android/Desktop + Smart Auto-IP Board OTA"
+  "notes": "iPhone/Chrome/Desktop board updater + Weak-Wi-Fi paced OTA + Zero stale iOS cache"
 }

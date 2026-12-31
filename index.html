@@ -458,7 +458,7 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
     </div>
     <div class="sep"></div>
     <h4 style="font-size:13.5px;margin-bottom:4px">App &amp; Switchboard Auto-Updates</h4>
-    <p class="bs" id="updMeta" style="margin-bottom:10px">App v2.2.3 &middot; Checking for updates...</p>
+    <p class="bs" id="updMeta" style="margin-bottom:10px">App v2.2.4 &middot; Checking for updates...</p>
     <div class="row">
       <button class="btn" id="chkUpdBtn" onclick="checkUpdates(true)">&#128260; Check for Updates</button>
       <button class="btn" onclick="forceReloadApp()" title="Clear cache & reload latest version">&#8635; Refresh App</button>
@@ -471,13 +471,26 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
 <!-- One-Time Chrome APK Download Helper (for older Android v2.0.0 WebView) -->
 <div class="modbg" id="apkMod" onclick="if(event.target===this)cMod('apkMod')">
   <div class="mod">
-    <div class="mhead"><h3>&#128242; Install Android App v2.2.2</h3><button class="ibtn" onclick="cMod('apkMod')">&times;</button></div>
-    <p class="pdesc" style="margin-bottom:10px">Your older Android app version blocks direct file downloads. Copy this link and paste it in <b>Chrome</b> once to install <b>v2.2.2</b> — after this, all future updates install automatically inside the app!</p>
+    <div class="mhead"><h3>&#128242; Install Android App v2.2.4</h3><button class="ibtn" onclick="cMod('apkMod')">&times;</button></div>
+    <p class="pdesc" style="margin-bottom:10px">Your older Android app version blocks direct file downloads. Copy this link and paste it in <b>Chrome</b> once to install <b>v2.2.4</b> — after this, all future updates install automatically inside the app!</p>
     <input class="inp" id="apkLinkIn" readonly value="https://noufal1996.github.io/vajra-smartswitch/VajraSmartSwitch.apk" onclick="this.select()" style="font-size:12px;margin-bottom:12px">
     <div class="row">
       <button class="btn btn-p" style="flex:1;justify-content:center" onclick="copyApkLink()">&#128203; Copy Link for Chrome</button>
       <button class="btn" onclick="cMod('apkMod')">Close</button>
     </div>
+  </div>
+</div>
+
+<!-- Web / iPhone / Desktop One-Time Board Updater Modal (for boards older than v3.4.0) -->
+<div class="modbg" id="webOtaMod" onclick="if(event.target===this)cMod('webOtaMod')">
+  <div class="mod">
+    <div class="mhead"><h3 id="webOtaTitle">&#128260; Update Board via Web</h3><button class="ibtn" onclick="cMod('webOtaMod')">&times;</button></div>
+    <p class="pdesc" id="webOtaDesc" style="margin-bottom:12px">One-time update to v3.4.0 over Home Wi-Fi (works on iPhone, Chrome &amp; Desktop). After v3.4.0, all future updates run automatically in 1 tap from anywhere!</p>
+    <div class="fgrid" style="gap:10px">
+      <a class="btn btn-p" id="webOtaDl" style="justify-content:center;text-decoration:none" href="https://noufal1996.github.io/vajra-smartswitch/firmware/latest.bin" download="VajraSmartSwitch_v3.4.0.bin">&#11015; Step 1: Download Firmware (.bin)</a>
+      <button class="btn btn-g" id="webOtaOpen" style="justify-content:center" onclick="openBoardLocalOta()">&#127760; Step 2: Open Board Settings &rarr; Wireless OTA</button>
+    </div>
+    <p class="bs" style="margin-top:10px">On the board page, open <b>Settings</b> (PIN: <b>1234</b>) &rarr; <b>Wireless OTA Update</b> &rarr; select the downloaded <code>.bin</code> file.</p>
   </div>
 </div>
 
@@ -505,7 +518,7 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
 <script>
 const DEFAULT_HOST='h721aba2.ala.asia-southeast1.emqxsl.com';
 const DEFAULT_PORT=8084;
-const APP_VER='2.2.3';
+const APP_VER='2.2.4';
 const VER_URL='https://noufal1996.github.io/vajra-smartswitch/version.json';
 const ICO={bulb:'&#128161;',fan:'&#127744;',ac:'&#10052;',tv:'&#128250;',lamp:'&#128294;',strip:'&#10024;',plug:'&#128268;',heater:'&#128293;',motor:'&#128167;'};
 let client=null,rawMap={},onlineMap={},syncAt={},devices=[],activeId='',rawS=null,S=null;
@@ -2131,6 +2144,13 @@ window.__vajraFwProg=function(bid,pct,msg){
   }
 };
 
+let webOtaTargetIp='';
+function openBoardLocalOta(){
+  const ip=webOtaTargetIp||(rawMap[activeId]&&rawMap[activeId].ip)||lsGet(ipKey(activeId),'');
+  if(!ip){toast('Board Local IP not found yet');return;}
+  window.open('http://'+ip+'/','_blank');
+}
+
 function triggerBoardCloudOta(){
   if(!S||!isBoardOnline(activeId)){toast('Switchboard must be Online to update');return;}
   if(!remoteVer||!remoteVer.fwUrl){toast('Check for updates first');return;}
@@ -2139,17 +2159,19 @@ function triggerBoardCloudOta(){
   if(cmpVer(S.fw,'3.4.0')<0){
     const ip=(rawMap[bid]&&rawMap[bid].ip?rawMap[bid].ip:'')||lsGet(ipKey(bid),'');
     if(window.VajraAndroid&&typeof window.VajraAndroid.pushOtaToBoard==='function'){
-      if(!confirm('Update "'+label+'" directly from your phone to v'+remoteVer.fwVersion+'?\n\nMake sure phone is on the same Home Wi-Fi. Takes ~15 seconds.'))return;
+      if(!confirm('Update "'+label+'" directly from your phone to v'+remoteVer.fwVersion+'?\n\nMake sure phone is on the same Home Wi-Fi. Takes ~20 seconds.'))return;
       fwUpdatingMap[bid]=Date.now();
       renderUpdateUi();
       window.VajraAndroid.pushOtaToBoard(bid,ip||'',remoteVer.fwUrl+'?t='+Date.now(),localPin||'1234');
       return;
     }
-    if(hasNativeLocal()){
-      toast('First tap "Update App" to get Android App v2.2.0 — then tap Update Board directly from phone!');
-      return;
-    }
-    toast('Use Vajra Android App (v2.2.0) on Home Wi-Fi to update directly from phone — zero laptop needed!');
+    webOtaTargetIp=ip||'';
+    document.getElementById('webOtaTitle').textContent='Update '+label+' ('+bid+') to v'+remoteVer.fwVersion;
+    const dl=document.getElementById('webOtaDl');
+    if(dl)dl.href=remoteVer.fwUrl+'?t='+Date.now();
+    const ob=document.getElementById('webOtaOpen');
+    if(ob)ob.textContent=webOtaTargetIp?('Step 2: Open Board ('+webOtaTargetIp+') -> Wireless OTA'):'Step 2: Open Board Local IP -> Wireless OTA';
+    document.getElementById('webOtaMod').classList.add('open');
     return;
   }
   if(!confirm('Update "'+label+'" wirelessly to v'+remoteVer.fwVersion+'?\n\nThe board will download & reboot in ~25 seconds.'))return;
