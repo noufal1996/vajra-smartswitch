@@ -259,7 +259,7 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
       <div style="font-weight:700;margin-bottom:4px" id="waitTitle">Waiting for Switchboard...</div>
       <div class="bs" id="waitSub">Make sure this switchboard is powered ON and connected to Wi-Fi.</div>
       <div class="row" style="justify-content:center;margin-top:14px">
-        <button class="btn" onclick="sendCmd('SYNC')">Retry Sync</button>
+        <button class="btn" onclick="retryActiveBoard()">Retry Sync</button>
         <button class="btn" onclick="oDevices()">Manage Boards</button>
       </div>
     </div>
@@ -457,7 +457,7 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
     </div>
     <div class="sep"></div>
     <h4 style="font-size:13.5px;margin-bottom:4px">App &amp; Switchboard Auto-Updates</h4>
-    <p class="bs" id="updMeta" style="margin-bottom:10px">App v2.2.0 &middot; Checking for updates...</p>
+    <p class="bs" id="updMeta" style="margin-bottom:10px">App v2.2.1 &middot; Checking for updates...</p>
     <div class="row">
       <button class="btn" id="chkUpdBtn" onclick="checkUpdates(true)">&#128260; Check for Updates</button>
       <button class="btn btn-p" id="dAppUpdBtn" style="display:none" onclick="applyAppUpdate()">Update App</button>
@@ -490,7 +490,7 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
 <script>
 const DEFAULT_HOST='h721aba2.ala.asia-southeast1.emqxsl.com';
 const DEFAULT_PORT=8084;
-const APP_VER='2.2.0';
+const APP_VER='2.2.1';
 const VER_URL='https://noufal1996.github.io/vajra-smartswitch/version.json';
 const ICO={bulb:'&#128161;',fan:'&#127744;',ac:'&#10052;',tv:'&#128250;',lamp:'&#128294;',strip:'&#10024;',plug:'&#128268;',heater:'&#128293;',motor:'&#128167;'};
 let client=null,rawMap={},onlineMap={},syncAt={},devices=[],activeId='',rawS=null,S=null;
@@ -1200,7 +1200,7 @@ function connectCloud(){
   const port=parseInt(document.getElementById('cPort').value)||DEFAULT_PORT;
   const user=document.getElementById('cUser').value.trim();
   const pass=document.getElementById('cPass').value;
-  const enteredId=document.getElementById('cDevId').value.trim().toUpperCase();
+  const enteredId=document.getElementById('cDevId').value.replace(/\s+/g,'').toUpperCase();
   if(!user||!enteredId){toast('Please enter Username & Device ID');return;}
 
   if(!devices.some(d=>d.id===enteredId))devices.unshift({id:enteredId,label:''});
@@ -1280,7 +1280,7 @@ function isBoardOnline(id){
 
 function retryActiveBoard(){
   if(connMode==='local'){pollLocalAll();toast('Checking local switchboard...');return;}
-  if(client&&client.connected){syncAt[activeId]=Date.now();client.publish(`ssp/${activeId}/cmd`,'SYNC');toast('Checking board status...');}
+  if(client&&client.connected){subscribeDevice(activeId);toast('Syncing board '+activeId+'...');}
   else{connectCloud();}
 }
 
@@ -1310,7 +1310,7 @@ function switchBoard(id,slideDir){
   buildEffectiveState();
   updateStatusPill();
   if(connMode==='local')pollLocalBoard(activeId);
-  else if(!rawMap[activeId])sendCmd('SYNC',activeId);
+  else if(!rawMap[activeId]||onlineMap[activeId]===undefined)subscribeDevice(activeId);
   render();
   if(dir!==0){
     const target=document.getElementById(S?'boardContent':'waitBox');
@@ -1352,7 +1352,7 @@ function renderDevList(){
 }
 
 function addDevice(){
-  const nid=document.getElementById('nDevId').value.trim().toUpperCase();
+  const nid=document.getElementById('nDevId').value.replace(/\s+/g,'').toUpperCase();
   const nlbl=document.getElementById('nDevLbl').value.trim();
   if(!nid){toast('Enter Device ID');return;}
   if(devices.some(d=>d.id===nid)){toast('This switchboard is already added');switchBoard(nid);cMod('dMod');return;}
@@ -2135,6 +2135,12 @@ async function checkUpdates(manual){
   if(manual&&btn){btn.disabled=false;btn.innerHTML='&#128260; Check for Updates';}
 }
 
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible'&&connMode==='cloud'){
+    if(client&&client.connected){devices.forEach(d=>subscribeDevice(d.id));}
+    else if(activeId&&document.getElementById('cUser').value.trim()){connectCloud();}
+  }
+});
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){
   navigator.serviceWorker.register('./sw.js').catch(()=>{});
 }

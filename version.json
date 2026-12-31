@@ -1,9 +1,9 @@
 {
-  "appVersion": "2.2.0",
+  "appVersion": "2.2.1",
   "apkCode": 4,
   "apkVersion": "2.2.0",
   "apkUrl": "https://noufal1996.github.io/vajra-smartswitch/VajraSmartSwitch.apk",
   "fwVersion": "3.4.0",
   "fwUrl": "https://noufal1996.github.io/vajra-smartswitch/firmware/latest.bin",
-  "notes": "Direct Mobile-to-Board Wireless OTA (Zero Laptop!) + Auto-Update + Smart Scene Toggle"
+  "notes": "iPhone Safari auto-resubscribe fix + Direct Mobile OTA + Smart Scene Toggle"
 }
