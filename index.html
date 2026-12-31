@@ -458,7 +458,7 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
     </div>
     <div class="sep"></div>
     <h4 style="font-size:13.5px;margin-bottom:4px">App &amp; Switchboard Auto-Updates</h4>
-    <p class="bs" id="updMeta" style="margin-bottom:10px">App v2.2.4 &middot; Checking for updates...</p>
+    <p class="bs" id="updMeta" style="margin-bottom:10px">App v2.2.5 &middot; Checking for updates...</p>
     <div class="row">
       <button class="btn" id="chkUpdBtn" onclick="checkUpdates(true)">&#128260; Check for Updates</button>
       <button class="btn" onclick="forceReloadApp()" title="Clear cache & reload latest version">&#8635; Refresh App</button>
@@ -518,7 +518,7 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
 <script>
 const DEFAULT_HOST='h721aba2.ala.asia-southeast1.emqxsl.com';
 const DEFAULT_PORT=8084;
-const APP_VER='2.2.4';
+const APP_VER='2.2.5';
 const VER_URL='https://noufal1996.github.io/vajra-smartswitch/version.json';
 const ICO={bulb:'&#128161;',fan:'&#127744;',ac:'&#10052;',tv:'&#128250;',lamp:'&#128294;',strip:'&#10024;',plug:'&#128268;',heater:'&#128293;',motor:'&#128167;'};
 let client=null,rawMap={},onlineMap={},syncAt={},devices=[],activeId='',rawS=null,S=null;
@@ -1216,26 +1216,25 @@ function loadSaved(){
 
 function subscribeDevice(id,delayMs){
   if(!client||!client.connected||!id)return;
-  const tid=String(id).replace(/\s+/g,'').toUpperCase();
+  const tid=String(id).replace(/[^A-Z0-9]/gi,'').toUpperCase();
   if(!tid)return;
   client.subscribe([`ssp/${tid}/state`,`ssp/${tid}/online`,`ssp/${tid}/ota`],err=>{
     if(err)toast('Sync warning for '+tid);
   });
-  syncAt[tid]=Date.now();
-  setTimeout(()=>{if(client&&client.connected){syncAt[tid]=Date.now();client.publish(`ssp/${tid}/cmd`,'SYNC');}},delayMs||350);
+  setTimeout(()=>{if(client&&client.connected){syncAt[tid]=Date.now();client.publish(`ssp/${tid}/cmd`,'SYNC');}},delayMs||450);
 }
 function subscribeAllDevices(){
   if(!client||!client.connected||!devices.length)return;
   const topics=[];
   devices.forEach(d=>{
-    const tid=String(d.id||'').replace(/\s+/g,'').toUpperCase();
+    const tid=String(d.id||'').replace(/[^A-Z0-9]/gi,'').toUpperCase();
     if(tid)topics.push(`ssp/${tid}/state`,`ssp/${tid}/online`,`ssp/${tid}/ota`);
   });
   if(topics.length)client.subscribe(topics);
   devices.forEach((d,i)=>{
-    const tid=String(d.id||'').replace(/\s+/g,'').toUpperCase();
+    const tid=String(d.id||'').replace(/[^A-Z0-9]/gi,'').toUpperCase();
     if(!tid)return;
-    setTimeout(()=>{if(client&&client.connected){syncAt[tid]=Date.now();client.publish(`ssp/${tid}/cmd`,'SYNC');}},250+i*180);
+    setTimeout(()=>{if(client&&client.connected){syncAt[tid]=Date.now();client.publish(`ssp/${tid}/cmd`,'SYNC');}},450+i*200);
   });
 }
 
@@ -1290,9 +1289,9 @@ function connectCloud(){
         const next=JSON.parse(txt);
         const prev=rawMap[tid];
         const isLiveChange=prev&&(prev.up!==next.up||prev.time!==next.time||prev.rssi!==next.rssi||JSON.stringify(prev.relays)!==JSON.stringify(next.relays)||JSON.stringify(prev.scheds)!==JSON.stringify(next.scheds));
-        const isSyncReply=syncAt[tid]&&(Date.now()-syncAt[tid]<6000)&&(Date.now()-syncAt[tid]>120);
+        const isSyncReply=prev&&syncAt[tid]&&(Date.now()-syncAt[tid]<5000)&&(Date.now()-syncAt[tid]>60);
         rawMap[tid]=next;
-        if(onlineMap[tid]===undefined||isLiveChange||isSyncReply)onlineMap[tid]=true;
+        if(isLiveChange||isSyncReply)onlineMap[tid]=true;
         if(rawMap[tid]&&rawMap[tid].ip){
           lsSet(ipKey(tid),rawMap[tid].ip);
           lsSet('ssp_last_ip',rawMap[tid].ip);
