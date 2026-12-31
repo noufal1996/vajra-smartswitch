@@ -458,7 +458,7 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
     </div>
     <div class="sep"></div>
     <h4 style="font-size:13.5px;margin-bottom:4px">App &amp; Switchboard Auto-Updates</h4>
-    <p class="bs" id="updMeta" style="margin-bottom:10px">App v2.2.2 &middot; Checking for updates...</p>
+    <p class="bs" id="updMeta" style="margin-bottom:10px">App v2.2.3 &middot; Checking for updates...</p>
     <div class="row">
       <button class="btn" id="chkUpdBtn" onclick="checkUpdates(true)">&#128260; Check for Updates</button>
       <button class="btn" onclick="forceReloadApp()" title="Clear cache & reload latest version">&#8635; Refresh App</button>
@@ -505,7 +505,7 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
 <script>
 const DEFAULT_HOST='h721aba2.ala.asia-southeast1.emqxsl.com';
 const DEFAULT_PORT=8084;
-const APP_VER='2.2.2';
+const APP_VER='2.2.3';
 const VER_URL='https://noufal1996.github.io/vajra-smartswitch/version.json';
 const ICO={bulb:'&#128161;',fan:'&#127744;',ac:'&#10052;',tv:'&#128250;',lamp:'&#128294;',strip:'&#10024;',plug:'&#128268;',heater:'&#128293;',motor:'&#128167;'};
 let client=null,rawMap={},onlineMap={},syncAt={},devices=[],activeId='',rawS=null,S=null;
@@ -1184,11 +1184,11 @@ function loadSaved(){
       document.getElementById('cUser').value=c.user||'';
       document.getElementById('cPass').value=c.pass||'';
       if(Array.isArray(c.devices)&&c.devices.length){
-        devices=c.devices.map(d=>({id:String(d.id||'').trim().toUpperCase(),label:d.label||''})).filter(d=>d.id);
+        devices=c.devices.map(d=>({id:String(d.id||'').replace(/[^A-Z0-9]/gi,'').toUpperCase(),label:d.label||''})).filter(d=>d.id);
       }else if(c.devId){
-        devices=[{id:String(c.devId).trim().toUpperCase(),label:''}];
+        devices=[{id:String(c.devId).replace(/[^A-Z0-9]/gi,'').toUpperCase(),label:''}];
       }
-      activeId=(c.activeId||c.devId||(devices[0]?devices[0].id:'')).toUpperCase();
+      activeId=(c.activeId||c.devId||(devices[0]?devices[0].id:'')).replace(/[^A-Z0-9]/gi,'').toUpperCase();
       if(activeId&&!devices.some(d=>d.id===activeId))devices.unshift({id:activeId,label:''});
       document.getElementById('cDevId').value=activeId;
       syncNativeConfig();
@@ -1231,7 +1231,7 @@ function connectCloud(){
   const port=parseInt(document.getElementById('cPort').value)||DEFAULT_PORT;
   const user=document.getElementById('cUser').value.trim();
   const pass=document.getElementById('cPass').value;
-  const enteredId=document.getElementById('cDevId').value.replace(/\s+/g,'').toUpperCase();
+  const enteredId=document.getElementById('cDevId').value.replace(/[^A-Z0-9]/gi,'').toUpperCase();
   if(!user||!enteredId){toast('Please enter Username & Device ID');return;}
 
   if(!devices.some(d=>d.id===enteredId))devices.unshift({id:enteredId,label:''});
@@ -1383,7 +1383,7 @@ function renderDevList(){
 }
 
 function addDevice(){
-  const nid=document.getElementById('nDevId').value.replace(/\s+/g,'').toUpperCase();
+  const nid=document.getElementById('nDevId').value.replace(/[^A-Z0-9]/gi,'').toUpperCase();
   const nlbl=document.getElementById('nDevLbl').value.trim();
   if(!nid){toast('Enter Device ID');return;}
   if(devices.some(d=>d.id===nid)){toast('This switchboard is already added');switchBoard(nid);cMod('dMod');return;}
@@ -2137,13 +2137,12 @@ function triggerBoardCloudOta(){
   const bid=activeId;
   const label=getBoardLabel(getDeviceObj(bid));
   if(cmpVer(S.fw,'3.4.0')<0){
-    const ip=lsGet(ipKey(bid),'')||(rawMap[bid]&&rawMap[bid].ip?rawMap[bid].ip:'');
+    const ip=(rawMap[bid]&&rawMap[bid].ip?rawMap[bid].ip:'')||lsGet(ipKey(bid),'');
     if(window.VajraAndroid&&typeof window.VajraAndroid.pushOtaToBoard==='function'){
-      if(!ip){toast('Board Local IP unknown — switch to Local mode & tap Scan Boards first');return;}
       if(!confirm('Update "'+label+'" directly from your phone to v'+remoteVer.fwVersion+'?\n\nMake sure phone is on the same Home Wi-Fi. Takes ~15 seconds.'))return;
       fwUpdatingMap[bid]=Date.now();
       renderUpdateUi();
-      window.VajraAndroid.pushOtaToBoard(bid,ip,remoteVer.fwUrl+'?t='+Date.now(),localPin||'1234');
+      window.VajraAndroid.pushOtaToBoard(bid,ip||'',remoteVer.fwUrl+'?t='+Date.now(),localPin||'1234');
       return;
     }
     if(hasNativeLocal()){
@@ -2189,6 +2188,16 @@ document.addEventListener('visibilitychange',()=>{
     else if(activeId&&document.getElementById('cUser').value.trim()){connectCloud();}
   }
 });
+let yellowRetryCnt=0;
+setInterval(()=>{
+  if(connMode!=='cloud'||!client||!client.connected||!devices.length)return;
+  const stuck=devices.filter(d=>onlineMap[d.id]===undefined||!rawMap[d.id]);
+  if(!stuck.length){yellowRetryCnt=0;return;}
+  yellowRetryCnt++;
+  if(yellowRetryCnt<=6||yellowRetryCnt%5===0){
+    stuck.forEach((d,i)=>subscribeDevice(d.id,200+i*180));
+  }
+},6000);
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){
   navigator.serviceWorker.register('./sw.js').catch(()=>{});
 }
