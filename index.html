@@ -459,7 +459,7 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
     </div>
     <div class="sep"></div>
     <h4 style="font-size:13.5px;margin-bottom:4px">App &amp; Switchboard Auto-Updates</h4>
-    <p class="bs" id="updMeta" style="margin-bottom:10px">App v2.2.6 &middot; Checking for updates...</p>
+    <p class="bs" id="updMeta" style="margin-bottom:10px">App v2.2.7 &middot; Checking for updates...</p>
     <div class="row">
       <button class="btn" id="chkUpdBtn" onclick="checkUpdates(true)">&#128260; Check for Updates</button>
       <button class="btn" onclick="forceReloadApp()" title="Clear cache & reload latest version">&#8635; Refresh App</button>
@@ -519,7 +519,7 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
 <script>
 const DEFAULT_HOST='h721aba2.ala.asia-southeast1.emqxsl.com';
 const DEFAULT_PORT=8084;
-const APP_VER='2.2.6';
+const APP_VER='2.2.7';
 const VER_URL='https://noufal1996.github.io/vajra-smartswitch/version.json';
 const ICO={bulb:'&#128161;',fan:'&#127744;',ac:'&#10052;',tv:'&#128250;',lamp:'&#128294;',strip:'&#10024;',plug:'&#128268;',heater:'&#128293;',motor:'&#128167;'};
 let client=null,rawMap={},onlineMap={},syncAt={},devices=[],activeId='',rawS=null,S=null;
@@ -1054,7 +1054,7 @@ function getBoardLabel(d){
 }
 
 function saveCreds(){
-  const host=(document.getElementById('cHost').value.trim()||DEFAULT_HOST).replace(/^wss?:\/\//,'').replace(/^https?:\/\//,'').replace(/\/.*$/,'');
+  const host=(document.getElementById('cHost').value.trim()||DEFAULT_HOST).replace(/^wss?:\/\//i,'').replace(/^https?:\/\//i,'').replace(/\/.*$/,'').toLowerCase();
   const port=parseInt(document.getElementById('cPort').value)||DEFAULT_PORT;
   const user=document.getElementById('cUser').value.trim();
   const pass=document.getElementById('cPass').value;
@@ -1193,7 +1193,7 @@ function loadSaved(){
       }catch(e){}
     }
     if(c){
-      let savedH=c.host||DEFAULT_HOST;
+      let savedH=(c.host||DEFAULT_HOST).trim().toLowerCase();
       let savedP=parseInt(c.port)||DEFAULT_PORT;
       if(/hivemq\.cloud/i.test(savedH)){savedH=DEFAULT_HOST;savedP=DEFAULT_PORT;}
       if(savedP===8883)savedP=DEFAULT_PORT;
@@ -1257,10 +1257,12 @@ function setLoginErr(m){
 }
 
 function connectCloud(){
-  let host=(document.getElementById('cHost').value.trim()||DEFAULT_HOST).replace(/^wss?:\/\//,'').replace(/^https?:\/\//,'').replace(/\/.*$/,'');
+  let host=(document.getElementById('cHost').value.trim()||DEFAULT_HOST).replace(/^wss?:\/\//i,'').replace(/^https?:\/\//i,'').replace(/\/.*$/,'').toLowerCase();
   let port=parseInt(document.getElementById('cPort').value)||DEFAULT_PORT;
-  if(/hivemq\.cloud/i.test(host)){host=DEFAULT_HOST;port=DEFAULT_PORT;document.getElementById('cHost').value=host;document.getElementById('cPort').value=port;}
-  if(port===8883){port=DEFAULT_PORT;document.getElementById('cPort').value=port;}
+  if(/hivemq\.cloud/i.test(host)){host=DEFAULT_HOST;port=DEFAULT_PORT;}
+  if(port===8883){port=DEFAULT_PORT;}
+  document.getElementById('cHost').value=host;
+  document.getElementById('cPort').value=port;
   const user=document.getElementById('cUser').value.trim();
   const pass=document.getElementById('cPass').value;
   const enteredId=document.getElementById('cDevId').value.replace(/[^A-Z0-9]/gi,'').toUpperCase();
