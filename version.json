@@ -1,9 +1,9 @@
 {
-  "appVersion": "2.2.7",
-  "apkCode": 7,
-  "apkVersion": "2.2.4",
+  "appVersion": "2.2.8",
+  "apkCode": 8,
+  "apkVersion": "2.2.8",
   "apkUrl": "https://noufal1996.github.io/vajra-smartswitch/VajraSmartSwitch.apk",
   "fwVersion": "3.4.1",
   "fwUrl": "https://noufal1996.github.io/vajra-smartswitch/firmware/latest.bin",
-  "notes": "Fix EMQX case-sensitive uppercase hostname (Server unavailable 0x03) automatically"
+  "notes": "Eliminate startup Server unavailable flash + fast 1.5s auto-handshake + instant dashboard open"
 }

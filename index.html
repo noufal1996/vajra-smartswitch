@@ -459,7 +459,7 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
     </div>
     <div class="sep"></div>
     <h4 style="font-size:13.5px;margin-bottom:4px">App &amp; Switchboard Auto-Updates</h4>
-    <p class="bs" id="updMeta" style="margin-bottom:10px">App v2.2.7 &middot; Checking for updates...</p>
+    <p class="bs" id="updMeta" style="margin-bottom:10px">App v2.2.8 &middot; Checking for updates...</p>
     <div class="row">
       <button class="btn" id="chkUpdBtn" onclick="checkUpdates(true)">&#128260; Check for Updates</button>
       <button class="btn" onclick="forceReloadApp()" title="Clear cache & reload latest version">&#8635; Refresh App</button>
@@ -519,7 +519,7 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
 <script>
 const DEFAULT_HOST='h721aba2.ala.asia-southeast1.emqxsl.com';
 const DEFAULT_PORT=8084;
-const APP_VER='2.2.7';
+const APP_VER='2.2.8';
 const VER_URL='https://noufal1996.github.io/vajra-smartswitch/version.json';
 const ICO={bulb:'&#128161;',fan:'&#127744;',ac:'&#10052;',tv:'&#128250;',lamp:'&#128294;',strip:'&#10024;',plug:'&#128268;',heater:'&#128293;',motor:'&#128167;'};
 let client=null,rawMap={},onlineMap={},syncAt={},devices=[],activeId='',rawS=null,S=null;
@@ -1212,7 +1212,11 @@ function loadSaved(){
       syncNativeConfig();
       const startLocal=location.search.includes('mode=local')||location.protocol==='file:';
       if(startLocal&&hasNativeLocal()){setMode('local');return;}
-      if(c.user && activeId) connectCloud();
+      if(c.user && activeId){
+        showLogin(false);
+        render();
+        connectCloud(true);
+      }
     }else if((location.search.includes('mode=local')||location.protocol==='file:')&&hasNativeLocal()){
       setMode('local');
     }
@@ -1256,7 +1260,9 @@ function setLoginErr(m){
   e.style.display='block';e.textContent=m;
 }
 
-function connectCloud(){
+let transientErrCnt=0,retryTimer=null;
+function connectCloud(isAuto,protoOverride){
+  if(retryTimer){clearTimeout(retryTimer);retryTimer=null;}
   let host=(document.getElementById('cHost').value.trim()||DEFAULT_HOST).replace(/^wss?:\/\//i,'').replace(/^https?:\/\//i,'').replace(/\/.*$/,'').toLowerCase();
   let port=parseInt(document.getElementById('cPort').value)||DEFAULT_PORT;
   if(/hivemq\.cloud/i.test(host)){host=DEFAULT_HOST;port=DEFAULT_PORT;}
@@ -1267,29 +1273,36 @@ function connectCloud(){
   const pass=document.getElementById('cPass').value;
   const enteredId=document.getElementById('cDevId').value.replace(/[^A-Z0-9]/gi,'').toUpperCase();
   setLoginErr('');
-  if(!user||!enteredId){toast('Please enter Username & Device ID');setLoginErr('Please enter Username (e.g. VAJRA) and Primary Device ID (e.g. C034).');return;}
-  if(!pass){toast('Please enter Password');setLoginErr('Please enter your Cloud Password.');return;}
+  if(!user||!enteredId){showLogin(true);toast('Please enter Username & Device ID');setLoginErr('Please enter Username (e.g. VAJRA) and Primary Device ID (e.g. C034).');return;}
+  if(!pass){showLogin(true);toast('Please enter Password');setLoginErr('Please enter your Cloud Password.');return;}
 
   if(!devices.some(d=>d.id===enteredId))devices.unshift({id:enteredId,label:''});
   activeId=enteredId;
   saveCreds();
-  if(client){try{client.end(true);}catch(e){}}
+  if(client){try{client.removeAllListeners();client.end(true);}catch(e){}}
+  if(!isAuto)transientErrCnt=0;
 
   setPill('warn','Connecting...');
   const url=`wss://${host}:${port}/mqtt`;
-  client=mqtt.connect(url,{username:user,password:pass,clean:true,reconnectPeriod:3000,connectTimeout:10000});
+  const cid='vj_'+Math.random().toString(16).slice(2,10);
+  const pVer=protoOverride||4;
+  const curCli=mqtt.connect(url,{clientId:cid,username:user,password:pass,protocolVersion:pVer,keepalive:30,clean:true,reconnectPeriod:2000,connectTimeout:8000});
+  client=curCli;
 
-  client.on('connect',()=>{
+  curCli.on('connect',()=>{
+    if(client!==curCli)return;
+    transientErrCnt=0;
+    if(retryTimer){clearTimeout(retryTimer);retryTimer=null;}
     setLoginErr('');
     setPill('warn','Syncing...');
     subscribeAllDevices();
     showLogin(false);
     render();
-    toast('Connected!');
+    if(!isAuto)toast('Connected!');
   });
 
-  client.on('message',(topic,msg)=>{
-    if(connMode==='local')return;
+  curCli.on('message',(topic,msg)=>{
+    if(client!==curCli||connMode==='local')return;
     const parts=topic.split('/');
     if(parts.length!==3||parts[0]!=='ssp')return;
     const tid=parts[1].toUpperCase();
@@ -1335,15 +1348,28 @@ function connectCloud(){
     }
   });
 
-  client.on('error',(err)=>{
-    if(connMode==='cloud'){
-      const reason=(err&&err.message)?err.message:'Connection failed';
-      setPill('err','Login Failed');
-      setLoginErr('Login error ('+host+':'+port+'): '+reason+' — Check Username (VAJRA) & Password.');
-      toast('Login error: '+reason);
+  curCli.on('error',(err)=>{
+    if(client!==curCli||connMode!=='cloud')return;
+    const reason=(err&&err.message)?err.message:'Connection failed';
+    const isAuthErr=/bad username|password|not authorized|identifier rejected/i.test(reason);
+    if(!isAuthErr){
+      transientErrCnt++;
+      try{curCli.removeAllListeners();curCli.end(true);}catch(e){}
+      const nextProto=(transientErrCnt%2===0)?5:4;
+      const waitMs=Math.min(4000,1200+transientErrCnt*400);
+      setPill('warn','Connecting...');
+      if(transientErrCnt>=4){
+        setLoginErr('Server busy ('+reason+') — retrying automatically...');
+      }
+      retryTimer=setTimeout(()=>{if(connMode==='cloud')connectCloud(true,nextProto);},waitMs);
+      return;
     }
+    setPill('err','Login Failed');
+    showLogin(true);
+    setLoginErr('Login error ('+host+':'+port+'): '+reason+' — Check Username (VAJRA) & Password.');
+    toast('Login error: '+reason);
   });
-  client.on('offline',()=>{if(connMode==='cloud'){setPill('err','Reconnecting');render();}});
+  curCli.on('offline',()=>{if(client===curCli&&connMode==='cloud'){setPill('warn','Reconnecting...');render();}});
 }
 
 function isBoardOnline(id){
@@ -2238,7 +2264,7 @@ async function checkUpdates(manual){
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='visible'&&connMode==='cloud'){
     if(client&&client.connected){subscribeAllDevices();}
-    else if(activeId&&document.getElementById('cUser').value.trim()){connectCloud();}
+    else if(activeId&&document.getElementById('cUser').value.trim()){connectCloud(true);}
   }
 });
 let yellowRetryCnt=0;
