@@ -1,9 +1,9 @@
 {
-  "appVersion": "2.2.8",
-  "apkCode": 8,
-  "apkVersion": "2.2.8",
+  "appVersion": "2.2.9",
+  "apkCode": 9,
+  "apkVersion": "2.2.9",
   "apkUrl": "https://noufal1996.github.io/vajra-smartswitch/VajraSmartSwitch.apk",
   "fwVersion": "3.4.1",
   "fwUrl": "https://noufal1996.github.io/vajra-smartswitch/firmware/latest.bin",
-  "notes": "Eliminate startup Server unavailable flash + fast 1.5s auto-handshake + instant dashboard open"
+  "notes": "MAJOR FIX: Stay under EMQX 10-subscription/client limit using 1 wildcard per board (fixes orange/yellow boards on 4-5+ devices!)"
 }

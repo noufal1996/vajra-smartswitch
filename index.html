@@ -459,7 +459,7 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
     </div>
     <div class="sep"></div>
     <h4 style="font-size:13.5px;margin-bottom:4px">App &amp; Switchboard Auto-Updates</h4>
-    <p class="bs" id="updMeta" style="margin-bottom:10px">App v2.2.8 &middot; Checking for updates...</p>
+    <p class="bs" id="updMeta" style="margin-bottom:10px">App v2.2.9 &middot; Checking for updates...</p>
     <div class="row">
       <button class="btn" id="chkUpdBtn" onclick="checkUpdates(true)">&#128260; Check for Updates</button>
       <button class="btn" onclick="forceReloadApp()" title="Clear cache & reload latest version">&#8635; Refresh App</button>
@@ -519,7 +519,7 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
 <script>
 const DEFAULT_HOST='h721aba2.ala.asia-southeast1.emqxsl.com';
 const DEFAULT_PORT=8084;
-const APP_VER='2.2.8';
+const APP_VER='2.2.9';
 const VER_URL='https://noufal1996.github.io/vajra-smartswitch/version.json';
 const ICO={bulb:'&#128161;',fan:'&#127744;',ac:'&#10052;',tv:'&#128250;',lamp:'&#128294;',strip:'&#10024;',plug:'&#128268;',heater:'&#128293;',motor:'&#128167;'};
 let client=null,rawMap={},onlineMap={},syncAt={},devices=[],activeId='',rawS=null,S=null;
@@ -1227,23 +1227,30 @@ function subscribeDevice(id,delayMs){
   if(!client||!client.connected||!id)return;
   const tid=String(id).replace(/[^A-Z0-9]/gi,'').toUpperCase();
   if(!tid)return;
-  client.subscribe([`ssp/${tid}/state`,`ssp/${tid}/online`,`ssp/${tid}/ota`],err=>{
+  // Use 1 single wildcard subscription per board (ssp/<id>/+) to stay strictly inside EMQX Serverless 10-sub/client cap!
+  const topic=devices.length>9?'ssp/+/+':`ssp/${tid}/+`;
+  client.subscribe(topic,err=>{
     if(err)toast('Sync warning for '+tid);
   });
-  setTimeout(()=>{if(client&&client.connected){syncAt[tid]=Date.now();client.publish(`ssp/${tid}/cmd`,'SYNC');}},delayMs||450);
+  setTimeout(()=>{if(client&&client.connected){syncAt[tid]=Date.now();client.publish(`ssp/${tid}/cmd`,'SYNC');}},delayMs||350);
 }
 function subscribeAllDevices(){
   if(!client||!client.connected||!devices.length)return;
-  const topics=[];
-  devices.forEach(d=>{
-    const tid=String(d.id||'').replace(/[^A-Z0-9]/gi,'').toUpperCase();
-    if(tid)topics.push(`ssp/${tid}/state`,`ssp/${tid}/online`,`ssp/${tid}/ota`);
-  });
-  if(topics.length)client.subscribe(topics);
+  // EMQX Serverless caps subscriptions at 10/client: use ssp/<id>/+ (1 per board up to 9 boards) or 1 shared ssp/+/+ for 10+ boards!
+  if(devices.length>9){
+    client.subscribe('ssp/+/+');
+  }else{
+    const topics=[];
+    devices.forEach(d=>{
+      const tid=String(d.id||'').replace(/[^A-Z0-9]/gi,'').toUpperCase();
+      if(tid)topics.push(`ssp/${tid}/+`);
+    });
+    if(topics.length)client.subscribe(topics);
+  }
   devices.forEach((d,i)=>{
     const tid=String(d.id||'').replace(/[^A-Z0-9]/gi,'').toUpperCase();
     if(!tid)return;
-    setTimeout(()=>{if(client&&client.connected){syncAt[tid]=Date.now();client.publish(`ssp/${tid}/cmd`,'SYNC');}},450+i*200);
+    setTimeout(()=>{if(client&&client.connected){syncAt[tid]=Date.now();client.publish(`ssp/${tid}/cmd`,'SYNC');}},350+i*180);
   });
 }
 
@@ -1306,6 +1313,7 @@ function connectCloud(isAuto,protoOverride){
     const parts=topic.split('/');
     if(parts.length!==3||parts[0]!=='ssp')return;
     const tid=parts[1].toUpperCase();
+    if(!devices.some(d=>d.id===tid))return;
     const kind=parts[2];
     const txt=msg.toString();
     if(kind==='online'){
@@ -1483,8 +1491,10 @@ function removeBoard(id){
   if(devices.length<=1){toast('Keep at least 1 switchboard');return;}
   if(!confirm('Remove switchboard '+id+' from this app?'))return;
   if(client&&client.connected){
+    client.unsubscribe(`ssp/${id}/+`);
     client.unsubscribe(`ssp/${id}/state`);
     client.unsubscribe(`ssp/${id}/online`);
+    client.unsubscribe(`ssp/${id}/ota`);
   }
   devices=devices.filter(d=>d.id!==id);
   delete rawMap[id];
