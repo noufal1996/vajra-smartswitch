@@ -173,10 +173,11 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
     <h2>Sign In to Your Home</h2>
     <p class="pdesc">Enter the Username, Password, and Device ID provided on your switchboard card to control your home from anywhere.</p>
     <div class="fgrid">
-      <div class="fld"><label>Username</label><input class="inp" id="cUser" placeholder="Enter username" autocomplete="username"></div>
-      <div class="fld"><label>Password</label><input class="inp" type="password" id="cPass" placeholder="Enter password" autocomplete="current-password"></div>
-      <div class="fld"><label>Primary Device ID</label><input class="inp" id="cDevId" placeholder="Enter your Device ID" style="text-transform:uppercase"></div>
+      <div class="fld"><label>Username</label><input class="inp" id="cUser" placeholder="Enter username (e.g. VAJRA)" autocomplete="username"></div>
+      <div class="fld"><label>Password</label><div class="row" style="gap:6px;flex-wrap:nowrap"><input class="inp" type="password" id="cPass" placeholder="Enter password" autocomplete="current-password" style="flex:1"><button type="button" class="ibtn" onclick="togPassVis()" id="passEye" title="Show/Hide Password">&#128065;</button></div></div>
+      <div class="fld"><label>Primary Device ID</label><input class="inp" id="cDevId" placeholder="e.g. C034" style="text-transform:uppercase"></div>
     </div>
+    <div id="loginErr" style="display:none;margin-top:10px;padding:10px 12px;border-radius:11px;background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.42);color:var(--red);font-size:12px;font-weight:600;line-height:1.4"></div>
     <details>
       <summary>Advanced Server Settings</summary>
       <div class="fgrid" style="margin-top:8px">
@@ -458,7 +459,7 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
     </div>
     <div class="sep"></div>
     <h4 style="font-size:13.5px;margin-bottom:4px">App &amp; Switchboard Auto-Updates</h4>
-    <p class="bs" id="updMeta" style="margin-bottom:10px">App v2.2.5 &middot; Checking for updates...</p>
+    <p class="bs" id="updMeta" style="margin-bottom:10px">App v2.2.6 &middot; Checking for updates...</p>
     <div class="row">
       <button class="btn" id="chkUpdBtn" onclick="checkUpdates(true)">&#128260; Check for Updates</button>
       <button class="btn" onclick="forceReloadApp()" title="Clear cache & reload latest version">&#8635; Refresh App</button>
@@ -518,7 +519,7 @@ summary{font-size:12px;color:var(--mut);cursor:pointer;user-select:none;padding:
 <script>
 const DEFAULT_HOST='h721aba2.ala.asia-southeast1.emqxsl.com';
 const DEFAULT_PORT=8084;
-const APP_VER='2.2.5';
+const APP_VER='2.2.6';
 const VER_URL='https://noufal1996.github.io/vajra-smartswitch/version.json';
 const ICO={bulb:'&#128161;',fan:'&#127744;',ac:'&#10052;',tv:'&#128250;',lamp:'&#128294;',strip:'&#10024;',plug:'&#128268;',heater:'&#128293;',motor:'&#128167;'};
 let client=null,rawMap={},onlineMap={},syncAt={},devices=[],activeId='',rawS=null,S=null;
@@ -1192,8 +1193,12 @@ function loadSaved(){
       }catch(e){}
     }
     if(c){
-      document.getElementById('cHost').value=c.host||DEFAULT_HOST;
-      document.getElementById('cPort').value=c.port||DEFAULT_PORT;
+      let savedH=c.host||DEFAULT_HOST;
+      let savedP=parseInt(c.port)||DEFAULT_PORT;
+      if(/hivemq\.cloud/i.test(savedH)){savedH=DEFAULT_HOST;savedP=DEFAULT_PORT;}
+      if(savedP===8883)savedP=DEFAULT_PORT;
+      document.getElementById('cHost').value=savedH;
+      document.getElementById('cPort').value=savedP;
       document.getElementById('cUser').value=c.user||'';
       document.getElementById('cPass').value=c.pass||'';
       if(Array.isArray(c.devices)&&c.devices.length){
@@ -1238,13 +1243,30 @@ function subscribeAllDevices(){
   });
 }
 
+function togPassVis(){
+  const p=document.getElementById('cPass'),b=document.getElementById('passEye');
+  if(!p)return;
+  p.type=(p.type==='password')?'text':'password';
+  if(b)b.style.opacity=(p.type==='text')?'1':'0.65';
+}
+function setLoginErr(m){
+  const e=document.getElementById('loginErr');
+  if(!e)return;
+  if(!m){e.style.display='none';e.textContent='';return;}
+  e.style.display='block';e.textContent=m;
+}
+
 function connectCloud(){
-  const host=(document.getElementById('cHost').value.trim()||DEFAULT_HOST).replace(/^wss?:\/\//,'').replace(/^https?:\/\//,'').replace(/\/.*$/,'');
-  const port=parseInt(document.getElementById('cPort').value)||DEFAULT_PORT;
+  let host=(document.getElementById('cHost').value.trim()||DEFAULT_HOST).replace(/^wss?:\/\//,'').replace(/^https?:\/\//,'').replace(/\/.*$/,'');
+  let port=parseInt(document.getElementById('cPort').value)||DEFAULT_PORT;
+  if(/hivemq\.cloud/i.test(host)){host=DEFAULT_HOST;port=DEFAULT_PORT;document.getElementById('cHost').value=host;document.getElementById('cPort').value=port;}
+  if(port===8883){port=DEFAULT_PORT;document.getElementById('cPort').value=port;}
   const user=document.getElementById('cUser').value.trim();
   const pass=document.getElementById('cPass').value;
   const enteredId=document.getElementById('cDevId').value.replace(/[^A-Z0-9]/gi,'').toUpperCase();
-  if(!user||!enteredId){toast('Please enter Username & Device ID');return;}
+  setLoginErr('');
+  if(!user||!enteredId){toast('Please enter Username & Device ID');setLoginErr('Please enter Username (e.g. VAJRA) and Primary Device ID (e.g. C034).');return;}
+  if(!pass){toast('Please enter Password');setLoginErr('Please enter your Cloud Password.');return;}
 
   if(!devices.some(d=>d.id===enteredId))devices.unshift({id:enteredId,label:''});
   activeId=enteredId;
@@ -1256,6 +1278,7 @@ function connectCloud(){
   client=mqtt.connect(url,{username:user,password:pass,clean:true,reconnectPeriod:3000,connectTimeout:10000});
 
   client.on('connect',()=>{
+    setLoginErr('');
     setPill('warn','Syncing...');
     subscribeAllDevices();
     showLogin(false);
@@ -1310,7 +1333,14 @@ function connectCloud(){
     }
   });
 
-  client.on('error',()=>{if(connMode==='cloud'){setPill('err','Login Failed');toast('Invalid Username, Password, or Connection');}});
+  client.on('error',(err)=>{
+    if(connMode==='cloud'){
+      const reason=(err&&err.message)?err.message:'Connection failed';
+      setPill('err','Login Failed');
+      setLoginErr('Login error ('+host+':'+port+'): '+reason+' — Check Username (VAJRA) & Password.');
+      toast('Login error: '+reason);
+    }
+  });
   client.on('offline',()=>{if(connMode==='cloud'){setPill('err','Reconnecting');render();}});
 }
 

@@ -1,9 +1,9 @@
 {
-  "appVersion": "2.2.5",
+  "appVersion": "2.2.6",
   "apkCode": 7,
   "apkVersion": "2.2.4",
   "apkUrl": "https://noufal1996.github.io/vajra-smartswitch/VajraSmartSwitch.apk",
   "fwVersion": "3.4.1",
   "fwUrl": "https://noufal1996.github.io/vajra-smartswitch/firmware/latest.bin",
-  "notes": "Fix false-online status, compact v3.4.1 Cloud OTA, iPhone/Web updater & auto-heal sync"
+  "notes": "Show/Hide password toggle, exact login diagnostics & auto-fix stale server port"
 }
